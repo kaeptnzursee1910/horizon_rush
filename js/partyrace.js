@@ -177,9 +177,17 @@ const PR = HR.PR = {
   },
 };
 
+// Schub für Jäger (Polizei, Bombe): je weiter das nächste Ziel voraus ist, desto mehr (höchstens +25 %)
+PR.chase = (race, c) => {
+  const L = race.track.length;
+  let best = L;
+  for (const o of race.cars) if (o !== c && !o.out && !o.gone) best = Math.min(best, race.mod(o.dist - c.dist));
+  return best < L ? U.clamp((best / L - 0.02) * 1.2, 0, 0.25) : 0;
+};
+
 const raceDef = (def) => Object.assign({ kind: 'race', setup: (players, seed) => ({ track: U.rng(seed + 7).randint(0, HR.TRACKS.length - 1) }), create: ctx => new HR.PartyRace(def, ctx) }, def);
-const KEYS_DRIVE = '← → lenken, ↑ Gas, ↓ Bremse (oder WASD)';
-const TOUCH_DRIVE = 'Steuerkreuz ◀ ▶ lenken, rechts GAS und BREMSE';
+const KEYS_DRIVE = '← → lenken, ↑ Gas, ↓ Bremse, im Stand halten für rückwärts (oder WASD)';
+const TOUCH_DRIVE = 'Steuerkreuz ◀ ▶ lenken, rechts GAS und BREMSE (im Stand: rückwärts)';
 
 // ======================================================================
 // A1 Ausscheidungsrennen
@@ -192,7 +200,7 @@ HR.addGame(raceDef({
   rules(ctx, ctl) {
     const n = ctx.players.length;
     return {
-      noLaps: true, outs: [], flash: 0, period: n <= 3 ? 25 : 30, left: n <= 3 ? 25 : 30,
+      noLaps: true, outs: [], flash: 0, period: n <= 5 ? 25 : 20, left: n <= 5 ? 25 : 20,
       speedMul: () => 1,
       update(race, dt) {
         if (this.flash > 0) this.flash -= dt;
@@ -238,8 +246,8 @@ HR.addGame(raceDef({
   rules(ctx, ctl) {
     return {
       noLaps: true, cop: null, cd: 0, left: 100, pt: {}, flash: 0,
-      init(race, rnd) { this.cop = race.cars[Math.floor(rnd.random() * race.cars.length)].id; this.cd = 0; this.notice(race, null); },
-      speedMul(race, c) { return c.id !== this.cop ? 1 : this.cd > 0 ? 0.45 : 1.12; },
+      init(race, rnd) { this.cop = race.cars[Math.floor(rnd.random() * race.cars.length)].id; this.cd = 3; this.notice(race, null); },
+      speedMul(race, c) { return c.id !== this.cop ? 1 : this.cd > 0 ? 0.45 : 1.12 + PR.chase(race, c); },
       notice(race, prev) {
         const me = race.players[0]; if (!me) return;
         if (this.cop === me.id) { race.say(me, 'DU BIST DIE POLIZEI!', 'Ramm ein anderes Auto', 2.5); HR.Audio.play('beep'); }
@@ -310,7 +318,7 @@ HR.addGame(raceDef({
     return {
       noLaps: true, outs: [], bomb: null, fuse: 20, cd: 0, pause: 0, flash: 0, tickT: 0,
       init(race, rnd) { this.bomb = race.cars[Math.floor(rnd.random() * race.cars.length)].id; this.fuse = 16 + rnd.random() * 10; this.notice(race, null); },
-      speedMul(race, c) { return c.id === this.bomb ? 1.1 : 1; },
+      speedMul(race, c) { return c.id === this.bomb ? 1.1 + PR.chase(race, c) : 1; },
       notice(race, prev) {
         const me = race.players[0]; if (!me || me.out) return;
         if (this.bomb === me.id) { race.say(me, 'DU HAST DIE BOMBE!', 'Ramm jemanden, schnell!', 2); HR.Audio.play('beep'); }
@@ -414,15 +422,57 @@ HR.addGame(raceDef({
     return {
       laps: 2, extraButton: 'EXTRA', flash: 0,
       item: null, boxCd: {}, boostT: 0, magnetT: 0, slowT: 0, shieldT: 0, actPrev: false,
-      oils: [], hitOils: new Set(), evSeq: 0, events: [], seenEv: 0, oilSeq: 1,
+      bots: new Map(), oils: [], hitOils: new Set(), evSeq: 0, events: [], seenEv: 0, oilSeq: 1,
       init(race) {
         // Extra-Boxen: alle 110 Segmente drei Stück nebeneinander
         this.boxes = new Map();
         const n = race.track.n;
         for (let s = 50; s < n - 30; s += 110) this.boxes.set(s, [-0.55, 0, 0.55]);
       },
+      // Zustand eines Computerautos
+      bot(c) {
+        let b = this.bots.get(c.id);
+        if (!b) this.bots.set(c.id, b = { item: null, wait: 0, boostT: 0, magnetT: 0, slowT: 0, shieldT: 0 });
+        return b;
+      },
+      isBot: c => c.pid == null && !c.remote && !c.out && !c.finished,
+      driveBots(race, dt) {
+        const n = race.track.n;
+        for (const c of race.cars) {
+          if (!this.isBot(c)) continue;
+          const b = this.bot(c);
+          for (const k of ['boostT', 'magnetT', 'slowT', 'shieldT']) if (b[k] > 0) b[k] -= dt;
+          const si = Math.floor(race.mod(c.dist) / HR.SEG) % n;
+          for (const d of [0, -1]) {
+            const xs = this.boxes.get((si + d + n) % n);
+            if (!b.item && xs && xs.some(bx => Math.abs(c.x - bx) < 0.32)) { b.item = this.roll(race, c); b.wait = 0.8 + Math.random() * 2; }
+          }
+          for (const o of this.oils) if ((si === o[1] || si === (o[1] + 1) % n) && Math.abs(c.x - o[2]) < 0.34) {
+            this.oils = this.oils.filter(q => q !== o);
+            this.hitBot(c, 'oil');
+          }
+          if (b.item && (b.wait -= dt) <= 0) this.useBot(race, c, b);
+        }
+      },
+      useBot(race, c, b) {
+        const it = b.item; b.item = null;
+        if (it === 'turbo') { b.boostT = 2.2; c.speed = Math.max(c.speed, c.maxSpeed * 0.9); }
+        if (it === 'shield') b.shieldT = 10;
+        if (it === 'magnet') b.magnetT = 2;
+        if (it === 'oil') this.event(race, { k: 'oil', d: Math.round(c.dist - HR.SEG * 3), x: +c.x.toFixed(2) }, c.pidx);
+        if (it === 'blitz') this.event(race, { k: 'blitz', d: Math.round(c.dist) }, c.pidx);
+      },
+      hitBot(c, kind) {
+        const b = this.bot(c);
+        if (b.shieldT > 0) { b.shieldT = 0; return; }
+        if (kind === 'oil') c.speed *= 0.45;
+        if (kind === 'blitz') b.slowT = 2.6;
+      },
       speedMul(race, c) {
-        if (c.pid == null) return 1;
+        if (c.pid == null) {
+          const b = this.bots.get(c.id); if (!b) return 1;
+          return (b.boostT > 0 ? 1.35 : b.magnetT > 0 ? 1.22 : 1) * (b.slowT > 0 ? 0.55 : 1);
+        }
         let m = 1;
         if (this.boostT > 0) m = 1.35;
         else if (this.magnetT > 0) m = 1.22;
@@ -434,6 +484,7 @@ HR.addGame(raceDef({
         const me = race.players[0];
         for (const k of ['boostT', 'magnetT', 'slowT', 'shieldT']) if (this[k] > 0) this[k] -= dt;
         if (ctl.host) { const t = race.time; this.events = this.events.filter(e => t - e.at < 3); }
+        if (ctl.host && race.state === 'racing') this.driveBots(race, dt);
         if (!me || race.state !== 'racing' || me.finished) return;
         // Extra-Box einsammeln
         const n = race.track.n, si = Math.floor(race.mod(me.dist) / HR.SEG) % n;
@@ -508,6 +559,7 @@ HR.addGame(raceDef({
           if (e.n <= this.seenEv) continue;
           this.seenEv = e.n;
           if (e.k === 'blitz') {
+            if (ctl.host) for (const c of race.cars) if (this.isBot(c) && c.id !== e.from && c.dist > e.d) this.hitBot(c, 'blitz');
             this.flash = 0.5;
             if (me && e.from !== me.id && !me.finished && me.dist > e.d) this.hit(race, me, 'blitz');
             else if (me && e.from === me.id) race.say(me, 'BLITZ!', 'Alle vor dir sind gebremst', 1.5);

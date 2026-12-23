@@ -213,7 +213,7 @@ HR.Render = {
     }
 
     // Tacho, Gang, Drehzahl (Touch: in der Mitte unten, zwischen den Tasten)
-    const kmh = Math.round(p.speed * HR.KMH);
+    const kmh = Math.round(Math.abs(p.speed) * HR.KMH);
     const barW = 200 * sc, segW = barW / 20, barH = Math.max(4, 10 * sc);
     const sx = touch ? vw / 2 + barW / 2 : rx;
     const by = vh - pad;

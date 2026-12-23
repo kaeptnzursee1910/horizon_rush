@@ -11,6 +11,11 @@ Läuft auf iPad, Android-Tablet und Windows-PC in Safari, Chrome, Edge oder Fire
   Dort gibt es auch ein freies Rennen gegen 7 Computergegner.
 - 3 Strecken (Küstenstraße, Alpenpass, Wüstencanyon), 4 Autos mit Lackierungen
 
+## Ausgleich
+- In allen Autorennen: Wer im Stand weiter bremst, fährt rückwärts. Windschatten gibt Schub, wer weit hinter dem Ersten liegt, ist bis zu 10 % schneller, und Auffahren bremst kaum noch.
+- Polizei und Bombenträger holen auf, je weiter das nächste Auto voraus ist.
+- Online-Party: Schnellzieher, Ampel-Lauf, Tauziehen, Boxenstopp und Bremsduell rechnen die Verzögerung der Gäste heraus.
+
 ## Steuerung
 - **Touch:** wie ein Controller: links ein Steuerkreuz (hoch, runter, links, rechts), rechts die Aktionstasten des jeweiligen Spiels (z. B. GAS und BREMSE, SPRUNG, WERFEN), oben II für Pause
 - **Tastatur:** Pfeiltasten oder WASD, Esc Pause, M Ton, F11 Vollbild

@@ -34,9 +34,13 @@
       let moving = 0;
       for (const p of S.p) {
         if (p.gone) continue;
-        if (p.fall) { p.fall += dt; p.x += p.v * dt * 0.5; continue; }
-        const i = inp[p.id];
-        if (!p.br && (i.pa || i.pd)) { p.br = 1; G.sfx('blip', p.id); }
+        const i = inp[p.id], lag = G.lag(p.id);
+        if (!p.br && (i.pa || i.pd) && (!p.fall || p.fall < lag)) {
+          p.br = 1; G.sfx('blip', p.id);
+          const x = p.x - p.v * lag + 0.5 * S.acc * lag * lag;
+          if (x <= this.EDGE) { p.x = x; p.v = Math.max(0, p.v - S.acc * lag); p.fall = 0; }
+        }
+        if (p.fall) { p.fall += dt; p.x += p.v * dt * 0.5; if (p.fall < lag) moving++; continue; }
         if (p.br) p.v = Math.max(0, p.v - dec * dt); else p.v += S.acc * dt;
         p.x += p.v * dt;
         if (p.x > this.EDGE) { p.fall = 0.001; G.sfx('crash'); }
@@ -45,7 +49,7 @@
       if (!moving) {
         S.ph = 2; S.tm = 2.6;
         const ok = S.p.filter(p => !p.gone && !p.fall).sort((a, b) => b.x - a.x), n = S.p.filter(p => !p.gone).length;
-        ok.forEach((p, i) => { p.got = Math.max(1, n - i); p.sc += p.got; });
+        ok.forEach((p, i) => { const q = ok[i - 1]; p.got = q && Math.round(q.x / 10) === Math.round(p.x / 10) ? q.got : Math.max(1, n - i); p.sc += p.got; });
         if (ok.length) G.sfx('lap');
       }
     },
@@ -112,10 +116,13 @@
         if (!hit.length) continue;
         if (hit.includes(S.seq[p.at])) {
           p.at++; G.sfx('blip', p.id);
-          if (p.at >= S.seq.length) { p.fin = ++S.done; p.got = Math.max(1, n - p.fin + 1); p.sc += p.got; G.sfx('lap', p.id); }
+          if (p.at >= S.seq.length) { p.fin = ++S.done; p.ft = S.time - G.lag(p.id); p.got = Math.max(1, n - p.fin + 1); G.sfx('lap', p.id); }
         } else { p.pen = this.PEN; G.sfx('bump', p.id); }
       }
-      if (S.tm <= 0 || S.p.every(p => p.gone || p.fin)) { S.ph = 2; S.tm = 2.2; }
+      if (S.tm <= 0 || S.p.every(p => p.gone || p.fin)) {
+        S.ph = 2; S.tm = 2.2;
+        S.p.filter(p => p.fin).sort((a, b) => a.ft - b.ft).forEach((p, i) => { p.fin = i + 1; p.got = Math.max(1, n - i); p.sc += p.got; });
+      }
     },
     over: S => S.ph === 3,
     rank: S => total(S, 'Punkte'),
@@ -177,11 +184,11 @@
         if (d.w !== -2) continue;
         [d.a, d.b].forEach((i, side) => {
           const dir = side ? 1 : -1;
-          if (i < 0 || S.p[i].gone) { d.x += dir * 0.22 * dt; return; }   // ohne Gegner zieht ein Schrottkran
+          if (i < 0 || S.p[i].gone) { d.x += dir * 0.3 * dt; return; }   // ohne Gegner zieht ein Schrottkran
           const p = S.p[i];
           if (p.hit > 0) p.hit -= dt;
           if (inp[p.id].pa && S.time - p.last > 0.14) {
-            const good = Math.abs(this.meter(S.m)) < 0.35;
+            const good = Math.abs(this.meter(S.m - G.lag(p.id))) < 0.35;
             d.x += dir * (good ? 0.085 : 0.025); p.last = S.time; p.hit = good ? 0.25 : 0.1; p.pull = good ? 1 : 0; G.sfx('blip', p.id);
           }
         });

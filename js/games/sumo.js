@@ -42,7 +42,7 @@ HR.AR.define({
       return;
     }
     S.rt += dt;
-    S.R = U.clamp(470 - Math.max(0, S.rt - 4) * 7.5, 170, 470);
+    S.R = U.clamp(470 - Math.max(0, S.rt - 4) * 7.5, 170, 470) - U.clamp(S.rt - 30, 0, 14) * 7;
     const CR = this.CR;
     for (const p of S.p) {
       if (!p.al) { if (p.f < 1) p.f += dt; continue; }

@@ -26,17 +26,23 @@ HR.AR.define({
     else if (S.ph === 'wait') {
       if (S.fk > 0 && S.tm < S.fk && !S.fake) { S.fake = this.FAKES[Math.floor(Math.random() * this.FAKES.length)]; G.sfx('blip'); }
       if (S.fake && S.tm < S.fk - 0.7) { S.fk = -1; }
-      if (S.tm <= 0) { S.ph = 'sig'; S.sigT = S.time; S.tm = 1.4; S.fake = ''; G.sfx('go'); }
+      if (S.tm <= 0) { S.ph = 'sig'; S.sigT = S.time; S.tm = 1.8; S.fake = ''; G.sfx('go'); }
     } else if (S.ph === 'sig') {
       const left = S.p.filter(p => !p.gone && !p.er && !p.pr);
-      if (S.tm <= 0 || !left.length) { S.ph = 'res'; S.tm = 1.8; }
+      if (S.tm <= 0 || !left.length) {
+        S.ph = 'res'; S.tm = 1.8;
+        // erst jetzt steht der Schnellste fest: Zeiten von Gästen sind um ihre Verzögerung bereinigt
+        const best = S.p.filter(p => !p.gone && p.pr).sort((a, b) => a.rt - b.rt)[0];
+        if (best) { S.win = best.id; best.w++; G.sfx('bump'); G.sfx('lap', best.id); }
+      }
     } else if (S.ph === 'res' && S.tm <= 0) { if (S.rd >= this.ROUNDS) S.ph = 'done'; else this.next(S); }
     for (const p of S.p) {
       if (p.gone || !inp[p.id].pa || p.er || p.pr) continue;
       if (S.ph === 'wait') { p.er = 1; G.sfx('crash', p.id); }
       else if (S.ph === 'sig') {
-        p.pr = 1; p.rt = S.time - S.sigT; p.sum += p.rt; p.cnt++;
-        if (S.win < 0) { S.win = p.id; p.w++; G.sfx('bump'); G.sfx('lap', p.id); }
+        const rt = S.time - S.sigT - G.lag(p.id);
+        if (rt < 0) { p.er = 1; G.sfx('crash', p.id); continue; }   // gedrückt, bevor das Signal bei ihm ankam
+        p.pr = 1; p.rt = rt; p.sum += rt; p.cnt++;
       }
     }
   },

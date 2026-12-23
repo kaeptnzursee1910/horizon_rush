@@ -35,7 +35,7 @@ HR.AR.define({
       if (i.a || i.r) p.v = Math.min(175, p.v + 700 * dt);
       else p.v = Math.max(0, p.v - 2600 * dt);
       p.x += p.v * dt;
-      if (redFor > 0.25 && p.v > 15) { p.x = Math.max(this.X0, p.x - 220); p.v = 0; p.st = 1.0; p.caught++; G.sfx('crash'); }
+      if (redFor > 0.25 + G.lag(p.id) && p.v > 15) { p.x = Math.max(this.X0, p.x - 220); p.v = 0; p.st = 1.0; p.caught++; G.sfx('crash'); }
       if (p.x >= this.X1) { p.x = this.X1; p.ft = S.time; p.fo = ++S.fin; G.sfx('lap', p.id); G.sfx('finish'); }
     }
   },

@@ -41,7 +41,7 @@ HR.AR.define({
     while (c < end) {
       const d = c / LEN;   // Schwierigkeit steigt nach hinten
       // Zwischenflaggen bei etwa einem und zwei Dritteln, immer auf einem flachen Stück
-      if (cps.length < 2 && c > LEN * (cps.length + 1) / 3 && c - lastCp > 20) { ground(2, h); cps.push(c - 1); lastCp = c; ground(2, h); continue; }
+      if (cps.length < 4 && c > LEN * (cps.length + 1) / 5 && c - lastCp > 14) { ground(2, h); cps.push(c - 1); lastCp = c; ground(2, h); continue; }
       const t = easy ? rnd.choices(['flat', 'gap', 'up', 'down'], [3, 2, 2, 2]) :
         rnd.choices(['flat', 'gap', 'up', 'down', 'spikes', 'plats', 'spring', 'saw', 'stairs'], [2, 3, 2, 2, 3, 2.5, 1.5, 2, 1.5]);
       if (t === 'flat') ground(rnd.randint(2, 4), h);

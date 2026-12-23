@@ -20,6 +20,9 @@ HR.AR.define({
   // Höhe des Sprungs (0..1) aus der Sprungzeit
   hgt(jt, J) { return jt > 0 ? Math.sin(Math.PI * (1 - jt / J)) : 0; },
 
+  // halbe Breite eines Strahls im Abstand d von der Mitte
+  halfW: d => 14 + d * 0.05,
+
   step(S, inp, dt, G) {
     // Laser drehen, schneller werden, neue dazu
     S.sp = Math.min(2.6, 0.9 + S.time * 0.022);
@@ -46,7 +49,7 @@ HR.AR.define({
     for (const p of S.p) {
       if (!p.al || p.gone || p.z > 0.3) continue;
       const pa = Math.atan2(p.y - 520, p.x - 800), d = Math.hypot(p.x - 800, p.y - 520);
-      for (const l of S.L) if (Math.abs(HR.AR.angDiff(pa, l.a)) * d < 24) { p.al = 0; p.dt = S.time; G.sfx('crash'); break; }
+      for (const l of S.L) if (Math.abs(HR.AR.angDiff(pa, l.a)) * d < this.halfW(d)) { p.al = 0; p.dt = S.time; G.sfx('crash'); break; }
     }
   },
 
@@ -75,7 +78,9 @@ HR.AR.define({
     for (const l of S.L) {
       const ex = cx + Math.cos(l.a) * RA, ey = cy + Math.sin(l.a) * RA;
       g.lineCap = 'round';
-      g.strokeStyle = 'rgba(255,60,90,.35)'; g.lineWidth = 34; g.beginPath(); g.moveTo(cx, cy); g.lineTo(ex, ey); g.stroke();
+      const nx = -Math.sin(l.a), ny = Math.cos(l.a), w0 = this.halfW(this.CORE), w1 = this.halfW(RA);
+      g.fillStyle = 'rgba(255,60,90,.35)'; g.beginPath(); g.moveTo(cx + nx * w0, cy + ny * w0); g.lineTo(ex + nx * w1, ey + ny * w1); g.lineTo(ex - nx * w1, ey - ny * w1); g.lineTo(cx - nx * w0, cy - ny * w0); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(cx, cy); g.lineTo(ex, ey);
       g.strokeStyle = '#ff3b5c'; g.lineWidth = 14; g.stroke();
       g.strokeStyle = '#fff'; g.lineWidth = 5; g.stroke();
       g.beginPath(); g.arc(ex, ey, 16, 0, 7); HR.ST.fill(g, '#ff3b5c', 4);

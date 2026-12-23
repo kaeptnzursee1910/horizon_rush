@@ -46,6 +46,13 @@ HR.ArenaGame = class {
   color(p) { return HR.PARTY_COLORS[p.c || 0]; }
   rgb(p, a) { const c = this.color(p); return a == null ? U.rgb(c) : `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
 
+  // Verzögerung eines Gasts in Sekunden (Hin- und Rückweg plus Glättung), damit Reaktionsspiele fair bleiben
+  lag(id) {
+    if (!this.host || this.show || id === this.me || this.ai.includes(id)) return 0;
+    const ms = HR.NetLog && HR.NetLog.pingOf(id);
+    return ms == null ? 0 : Math.min(0.4, ms / 1000 + 0.055);
+  }
+
   // Geräusche: der Gastgeber spielt sie und schickt sie mit dem nächsten Spielstand an alle
   sfx(name, onlyFor) {
     if (!this.host || this.show || this.ff) return;

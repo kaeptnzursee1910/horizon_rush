@@ -333,7 +333,7 @@ HR.Showcase = {
     C2(S, p, def) {
       if (!p.al) return {};
       const SC = HR.Showcase, M = SC.mind || { err: 0 }, lead = SC.lead;
-      const pa = Math.atan2(p.y - 520, p.x - 800), d = Math.max(1, Math.hypot(p.x - 800, p.y - 520)), w = 26 / d, sp = Math.max(0.3, S.sp || 1);
+      const pa = Math.atan2(p.y - 520, p.x - 800), d = Math.max(1, Math.hypot(p.x - 800, p.y - 520)), w = (def.halfW(d) + 2) / d, sp = Math.max(0.3, S.sp || 1);
       let tmin = 9;
       for (const l of S.L) {
         let gap = ((pa - l.a) * (S.dir || 1)) % 6.283; if (gap < 0) gap += 6.283;

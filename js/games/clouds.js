@@ -71,7 +71,7 @@ HR.AR.define({
             const dx = Math.abs(((p.x - this.cx(c, S.time)) % 1600 + 2400) % 1600 - 800);
             if (dx < c.w / 2 + 12 || c.k === 'g') {
               if (c.k === 'g' && S.time > 8) continue; // der Boden verschwindet nach einer Weile
-              p.h = top; p.vh = c.k === 's' ? 1650 : 1000; p.lh = top;
+              p.h = top; p.vh = c.k === 's' ? 1650 : top < S.cb + 220 ? 1070 : 1000; p.lh = top;
               if (c.k === 's') G.sfx('go', p.id);
               break;
             }

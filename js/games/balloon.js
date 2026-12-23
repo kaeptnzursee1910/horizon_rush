@@ -3,7 +3,7 @@
 
 HR.AR.define({
   code: 'C10', name: 'Ballonpumpen', short: 'Pumpen – aber nicht zu viel!',
-  desc: 'Jeder hat einen Ballon. Mit jedem Druck auf PUMPEN wird er größer. Alle Ballons einer Runde platzen bei derselben geheimen Größe. Wackelt dein Ballon, wird es knapp. Drück rechtzeitig SICHERN, dann zählt seine Größe. Wer nicht sichert, bevor die Zeit abläuft, oder wessen Ballon platzt, bekommt in dieser Runde nichts.',
+  desc: 'Jeder hat einen Ballon. Mit jedem Druck auf PUMPEN wird er größer. Alle Ballons einer Runde platzen bei derselben geheimen Größe. Wackelt dein Ballon, wird es knapp, mal früher und mal später. Wie groß die anderen sind, siehst du erst am Ende der Runde. Drück rechtzeitig SICHERN, dann zählt seine Größe. Wer nicht sichert, bevor die Zeit abläuft, oder wessen Ballon platzt, bekommt in dieser Runde nichts.',
   goal: 'Nach 3 Runden gewinnt, wer insgesamt am meisten Luft gesichert hat.',
   touch: 'rechts PUMPEN (unten) und SICHERN (links daneben)', keys: 'Leertaste pumpen, Shift oder Q sichern',
   btns: [['act', 'PUMPEN'], ['act2', 'SICHERN']],
@@ -15,7 +15,7 @@ HR.AR.define({
 
   next(S) {
     S.rd++; S.ph = 'pump'; S.tm = this.TIME; S.lim = 12 + Math.floor(Math.random() * 22);
-    for (const p of S.p) { p.s = 0; p.bk = 0; p.pop = 0; p.last = 0; }
+    for (const p of S.p) { p.s = 0; p.bk = 0; p.pop = 0; p.last = 0; p.wt = 0.55 + Math.random() * 0.35; }
   },
 
   step(S, inp, dt, G) {
@@ -28,7 +28,7 @@ HR.AR.define({
         if (i.pb && p.s > 0) { p.bk = 1; p.last = p.s; p.tot += p.s; G.sfx('lap', p.id); continue; }
         if (i.pa) { p.s++; p.pt = S.time; G.sfx('blip', p.id); if (p.s > S.lim) { p.pop = 1; p.pt = S.time; G.sfx('crash'); } }
       }
-      for (const p of S.p) p.w = !p.bk && !p.pop && p.s > S.lim * 0.72 ? 1 : 0;
+      for (const p of S.p) p.w = !p.bk && !p.pop && p.s > S.lim * p.wt ? 1 : 0;
       const open = S.p.filter(p => !p.gone && !p.bk && !p.pop);
       if (S.tm <= 0 || !open.length) {
         for (const p of open) { p.pop = 1; p.pt = S.time; }
@@ -60,10 +60,11 @@ HR.AR.define({
       if (p.gone) return;
       const x = 800 + (i - (n - 1) / 2) * sp, base = 790, col = G.color(p);
       // Ballon
-      const r = Math.min(sp * 0.48, 26 + p.s * 3.4);
+      const hid = S.ph === 'pump' && p.id !== G.me;
+      const r = Math.min(sp * 0.48, 26 + (hid ? 8 : p.s) * 3.4);
       if (p.pop) { const k = S.time - p.pt; if (k < 0.6) HR.ST.burst(g, x, base - 120 - r, k / 0.6, U.rgb(col), 14, r * 1.4); g.strokeStyle = U.rgb(col); g.lineWidth = 5; g.beginPath(); g.moveTo(x, base - 60); g.lineTo(x - 6, base - 80); g.lineTo(x + 4, base - 92); g.stroke(); }
       else if (p.s > 0 || S.ph === 'pump') {
-        const by = base - 100 - r, wx = p.w ? Math.sin(wiggle + i) * 6 : 0;
+        const by = base - 100 - r, wx = p.w && !hid ? Math.sin(wiggle + i) * 6 : 0;
         g.strokeStyle = HR.ST.INK; g.lineWidth = 3; g.beginPath(); g.moveTo(x, base - 60); g.quadraticCurveTo(x + 10, base - 80, x + wx, by + r); g.stroke();
         g.beginPath(); g.ellipse(x + wx, by, r * 0.92, r, 0, 0, 7);
         const gr = g.createRadialGradient(x + wx - r * 0.35, by - r * 0.4, r * 0.1, x + wx, by, r);
@@ -71,7 +72,8 @@ HR.AR.define({
         HR.ST.fill(g, gr, 5);
         g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(x + wx - r * 0.4, by - r * 0.45, r * 0.16, r * 0.26, -0.5, 0, 7); g.fill();
         g.beginPath(); g.moveTo(x + wx - 8, by + r + 8); g.lineTo(x + wx + 8, by + r + 8); g.lineTo(x + wx, by + r - 2); g.closePath(); HR.ST.fill(g, U.rgb(col), 3);
-        if (p.bk) HR.ST.text(g, '✓ ' + p.last, x, by, Math.max(22, r * 0.5), '#fff');
+        if (hid) HR.ST.text(g, p.bk ? '✓' : '?', x, by, r * 0.8, '#fff');
+        else if (p.bk) HR.ST.text(g, '✓ ' + p.last, x, by, Math.max(22, r * 0.5), '#fff');
       }
       // Pumpe und Figur
       const pumping = S.time - p.pt < 0.15 && !p.pop;
