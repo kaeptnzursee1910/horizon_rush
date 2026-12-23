@@ -80,9 +80,14 @@ des nächsten Mitspielers. Punkte bleiben, die laufende Runde beginnt neu. Verl�
 
 - **Teams:** zwei Mannschaften, die Punkte zählen fürs Team.
 - **Joker:** Jeder kann einmal pro Party vor einer Runde seine Punkte verdoppeln (nicht in der Bonusrunde).
+- **Aufholhilfe:** Ab der zweiten Hälfte bekommt der Letzte einen zweiten Joker (einmal pro Party). Im Modus „Auswählen“ oder ohne Joker wählt er das nächste Spiel.
+- **Turnier-Vorlagen:** Kurze Party, Lange Party, Nur Autos, Nur Geschick, Meine Favoriten.
+- **Sortieren:** Bei „Üben“ und „Auswählen“ gibt es Kategorien und Favoriten (Stern).
 - **Üben:** Hauptmenü → Üben: jedes Minispiel einzeln ohne Wertung.
-- **Figuren und Emotes:** Hüte und Brillen (in den Arena-Spielen), Emotes über den Knopf 😀 oder die Tasten 1 bis 6.
-- **Highlight:** Nach Arena-Spielen läuft der spannendste Moment als Wiederholung (nicht nach Fahrspielen in 3D).
+- **Figuren und Emotes:** Hüte, Brillen und Lackierungen, Emotes über den Knopf 😀 oder die Tasten 1 bis 6.
+- **Freischaltungen:** Siege auf dem eigenen Gerät schalten weitere Hüte und Lackierungen frei (Hauptmenü → Meine Figur).
+- **Highlight:** Nach jeder Runde läuft der spannendste Moment als Wiederholung.
+- **Erklärung:** Vor jeder Runde zeigt eine kleine Animation, welche Taste was macht.
 - **Einstellungen:** Lautstärke für alles und für die Musik, Muster bei Farbschwäche, Linkshänder-Steuerung.
 
 ## Technik
@@ -90,7 +95,7 @@ Reines HTML, CSS und JavaScript ohne Build-Schritt. `index.html` lädt die Datei
 `core.js` (Strecken, Autos, Grafiken), `race.js` (Fahrphysik, KI), `render.js` (Pseudo-3D),
 `audio.js` (Sound), `music.js` (Hintergrundmusik), `input.js` (Touch/Tastatur/Controller), `net.js` (Online), `main.js` (Menüs, Ablauf),
 `party.js` (Party-Lobby, Chat, Runden, Punkte, Wiederbeitreten), `stats.js` (Auszeichnungen, Bestenliste), `sw.js` (Offline-Speicher), `partyrace.js` (Fahrspiele),
-`arena.js` (Grundgerüst der 2D-Spiele), `style.js` (gemeinsamer Grafikstil), `games/*.js` (die Arena-Spiele) und `showcase.js`
+`katalog.js` (Kategorien, Favoriten, Vorlagen), `howto.js` (animierte Erklärung), `arena.js` (Grundgerüst der 2D-Spiele), `style.js` (gemeinsamer Grafikstil), `games/*.js` (die Arena-Spiele) und `showcase.js`
 (Hintergrund des Startbildschirms: alle Minispiele im Wechsel, gespielt vom Computer).
 Im Party-Modus rechnet der Gastgeber die Arena-Spiele, die anderen Geräte schicken nur ihre Tasten.
 
