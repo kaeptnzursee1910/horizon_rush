@@ -277,3 +277,20 @@ small.via .meh { color: #ffd35a; }
 .award b { color: var(--gold); }
 .award .awho { font-weight: bold; }
 .award small { color: var(--dim); }
+
+.slider { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px; }
+.slider span { flex: 1; text-align: left; font-weight: bold; }
+.slider b { min-width: 56px; text-align: center; }
+
+#emotes { position: fixed; left: calc(50% + 34px); top: max(8px, env(safe-area-inset-top)); z-index: 30; display: flex; gap: 6px; }
+#emotes[hidden], #emotes .erow[hidden] { display: none; }
+#emotes .erow { display: flex; gap: 4px; }
+#emotes button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid rgba(255,255,255,.6); background: rgba(10,12,30,.55); font-size: 22px; padding: 0; touch-action: none; }
+.lookrow { display: flex; align-items: center; gap: 10px; justify-content: center; margin: 6px 0; }
+.lookrow b { min-width: 160px; text-align: center; }
+#lookcv { display: block; width: 160px; height: 180px; margin: 0 auto; }
+
+.team { display: inline-block; margin: 0 6px; padding: 1px 8px; border-radius: 10px; font-size: 13px; font-weight: bold; border: 2px solid #fff; background: rgba(255,255,255,.1); color: #fff; }
+.team.t1 { border-color: #000; background: #000; }
+.players .team { margin-left: auto; }
+.pdot { display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; text-shadow: 0 0 2px #000, 0 0 2px #000; }

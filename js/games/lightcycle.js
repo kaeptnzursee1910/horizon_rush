@@ -67,6 +67,8 @@ HR.AR.define({
   kill(S, p) { p.al = 0; p.dt = S.time; },
 
   pack(S) { return { t: +S.time.toFixed(3), sp: S.sp, p: S.p.map(p => ({ x: +p.x.toFixed(1), y: +p.y.toFixed(1), d: p.d, al: p.al, dt: p.dt, g: p.gone ? 1 : 0, n: p.v.length, v: p.v.slice(-4) })) }; },
+  // für die Wiederholung: ganze Spur statt nur der letzten Knickpunkte
+  snap(S) { const d = this.pack(S); d.p.forEach((q, i) => { q.v = S.p[i].v.map(v => v.slice ? v.slice() : v); }); return d; },
   unpack(S, d) {
     S.time = d.t; S.sp = d.sp;
     d.p.forEach((q, i) => {

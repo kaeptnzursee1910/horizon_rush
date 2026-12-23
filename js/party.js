@@ -31,6 +31,19 @@ const Party = HR.Party = {
   hostName() { const h = this.player(0); return h ? h.name : 'der Gastgeber'; },
 
   // ---------- Eröffnen und beitreten ----------
+  hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36); },
+  look() { const s = Game.settings; return { hat: s.hat | 0, glasses: s.glasses | 0 }; },
+
+  // Verbindungsweg der Mitspieler ermitteln und in der Spielerliste anzeigen
+  watchVia() {
+    clearInterval(this._viaT);
+    this._viaT = setInterval(async () => {
+      const P = this.P;
+      if (!P || !P.host || P.solo) { clearInterval(this._viaT); return; }
+      if (await HR.Net.measureVia(P.players)) this.changed();
+    }, 3000);
+  },
+
   create() {
     if (HR.Net.modeProblem()) { UI.error(HR.Net.modeProblem(), () => UI.party()); return; }
     UI.busy('Party wird eröffnet …');
@@ -40,8 +53,8 @@ const Party = HR.Party = {
       if (err) { this.reset(); UI.error(err, () => UI.party(), true); return; }
       HR.Audio.init();
       this.P = {
-        host: true, myId: 0, code, phase: 'lobby', max: 8, rounds: 5, pick: 'random', picks: HR.GAME_ORDER.slice(), double: true,
-        players: [{ id: 0, name: Game.settings.name, color: 0, car: Game.settings.car }],
+        host: true, myId: 0, code, phase: 'lobby', max: 8, rounds: 5, pick: 'random', picks: HR.GAME_ORDER.slice(), double: true, joker: true, teams: false, jokers: {}, gen: 0, waiting: [],
+        players: [Object.assign({ id: 0, name: Game.settings.name, color: 0, car: Game.settings.car, kh: this.hash(this.key()) }, this.look())],
         scores: {}, round: 0, playlist: [], current: null, ready: [], last: null,
       };
       HR.Net.limit = this.P.max;
@@ -49,13 +62,7 @@ const Party = HR.Party = {
       Game.party = this;
       this.sys('Party eröffnet. Code: ' + code);
       this.show();
-      // Verbindungsweg der Mitspieler ermitteln und in der Spielerliste anzeigen
-      clearInterval(this._viaT);
-      this._viaT = setInterval(async () => {
-        const P = this.P;
-        if (!P || !P.host || P.solo) { clearInterval(this._viaT); return; }
-        if (await HR.Net.measureVia(P.players)) this.changed();
-      }, 3000);
+      this.watchVia();
     }, HR.PARTY_PREFIX);
   },
 
@@ -63,8 +70,8 @@ const Party = HR.Party = {
   createSolo() {
     HR.Audio.init();
     this.P = {
-      host: true, solo: true, myId: 0, code: '', phase: 'lobby', max: 6, rounds: 5, pick: 'random', picks: HR.GAME_ORDER.slice(), double: true,
-      players: [{ id: 0, name: Game.settings.name, color: 0, car: Game.settings.car }],
+      host: true, solo: true, myId: 0, code: '', phase: 'lobby', max: 6, rounds: 5, pick: 'random', picks: HR.GAME_ORDER.slice(), double: true, joker: true, teams: false, jokers: {}, gen: 0, waiting: [],
+      players: [Object.assign({ id: 0, name: Game.settings.name, color: 0, car: Game.settings.car }, this.look())],
       scores: {}, round: 0, playlist: [], current: null, ready: [], last: null,
     };
     this.chat = [];
@@ -74,13 +81,41 @@ const Party = HR.Party = {
     this.show();
   },
 
+  // Üben: ein Spiel allein gegen Computergegner, ohne Wertung
+  createPractice(code) {
+    this.createSolo();
+    const P = this.P;
+    P.practice = true; P.rounds = 1; P.pick = 'pick'; P.max = 4; this.fillBots();
+    this.practiceAgain(code);
+  },
+  practiceAgain(code) {
+    const P = this.P;
+    this.stopGame();
+    P.phase = 'lobby'; P.round = 0; P.current = code;
+    this.start();
+    this.choose(code);
+  },
+
   fillBots() {
     const P = this.P, me = P.players[0];
     const colors = [0, 1, 2, 3, 4, 5, 6, 7].filter(c => c !== me.color);
     const [lo, hi] = HR.DIFFS[Game.diff][1];
     P.players = [me].concat(this.botPool.slice(0, P.max - 1).map((a, i) => ({
-      id: i + 1, name: a.name, color: colors[i], car: a.car, ai: true, skill: lo + (hi - lo) * (i % 3) / 2,
+      id: i + 1, name: a.name, color: colors[i], car: a.car, ai: true, skill: lo + (hi - lo) * (i % 3) / 2, team: (i + 1) % 2,
     })));
+    if (me.team == null) me.team = 0;
+    for (const p of P.players) if (p.ai) p.team = (p.id % 2 === 0) ? me.team : 1 - me.team;
+  },
+
+  // Teams gleich groß machen: Menschen behalten ihre Wahl (soweit möglich), Computer füllen die kleinere Mannschaft
+  balanceTeams() {
+    const P = this.P; if (!P.teams) return;
+    const n = [0, 0], half = Math.ceil(P.players.length / 2);
+    for (const p of P.players.filter(q => !q.ai).concat(P.players.filter(q => q.ai))) {
+      let t = p.ai || p.team == null ? (n[0] <= n[1] ? 0 : 1) : p.team;
+      if (n[t] >= half) t = 1 - t;
+      p.team = t; n[t]++;
+    }
   },
 
   // Online-Party: freie Plätze beim Start mit Computergegnern auffüllen (laufen beim Gastgeber)
@@ -112,41 +147,55 @@ const Party = HR.Party = {
     try { if (code) localStorage.setItem('hr_lastparty', JSON.stringify({ code, t: Date.now() })); else localStorage.removeItem('hr_lastparty'); } catch (_) { }
   },
 
-  join(code, again) {
+  // gen: wievielter Gastgeber-Wechsel (die Party ist dann unter „1234-g1“ usw. zu finden)
+  netCode(code, gen) { return code + (gen ? '-g' + gen : ''); },
+  join(code, again, gen, firstErr) {
     if (HR.Net.modeProblem()) { UI.error(HR.Net.modeProblem(), () => UI.party(code)); return; }
-    if (!again) UI.busy('Verbinde mit Party ' + code + ' …');
+    gen = gen || 0;
+    if (!again && !gen) UI.busy('Verbinde mit Party ' + code + ' …');
     HR.Net.onMsg = (m, from) => this.msg(m, from);
     HR.Net.onDrop = id => this.drop(id);
-    HR.Net.join(code, (err, id) => {
+    HR.Net.join(this.netCode(code, gen), (err, id, type) => {
       if (err) {
-        if (again && this._re && this._re.code === code) { this.retry(err); return; }
-        this.reset(); UI.error(err, () => UI.party(), true); return;
+        if (again) { if (this._re && this._re.code === code) this.retry(err, type, gen); return; }
+        if (type === 'peer-unavailable' && gen < 2) { this.join(code, false, gen + 1, firstErr || err); return; }
+        this.reset(); UI.error(firstErr || err, () => UI.party(), true); return;
       }
       HR.Audio.init();
       const chat = again ? this.chat : [];
       this._re = null;
-      this.P = { host: false, myId: id, code, phase: 'lobby', players: [], max: 8, rounds: 5, pick: 'random', picks: [], scores: {}, round: 0, ready: [] };
+      this.P = { host: false, myId: id, code, gen, phase: 'lobby', players: [], max: 8, rounds: 5, pick: 'random', picks: [], scores: {}, jokers: {}, round: 0, ready: [] };
       this.chat = chat; this.screen = null;
       Game.party = this;
       this.setLastParty(code);
-      HR.Net.send({ t: 'phello', name: Game.settings.name, car: Game.settings.car, key: this.key() });
-    }, HR.PARTY_PREFIX);
+      HR.Net.send(Object.assign({ t: 'phello', name: Game.settings.name, car: Game.settings.car, key: this.key() }, this.look()));
+    }, HR.PARTY_PREFIX, 1);
   },
 
   // Gast: Verbindung zum Gastgeber verloren, immer wieder neu versuchen (bis zu 2 Minuten)
   reconnect() {
     const code = this.P && this.P.code;
+    const snap = this.P && this.P.players.length ? JSON.parse(JSON.stringify(this.P)) : null;
     this.stopGame();
     HR.Net.close();
     this.P = null; this.screen = null;
     Game.startDemo();
     if (!code) { this.reset(); UI.error('Die Verbindung zur Party ist abgebrochen.', () => UI.main(), true); return; }
-    this._re = { code, n: 0, t0: Date.now() };
+    this._re = { code, n: 0, t0: Date.now(), snap, gen: snap ? snap.gen | 0 : 0, gone: 0 };
     HR.NetLog.warn('', 'Verbindung zur Party verloren, verbinde automatisch neu …');
     this.retry();
   },
-  retry(err) {
+  // Wer übernimmt, wenn der Gastgeber weg ist: die verbundenen Menschen der Reihe nach
+  successorRank(r) {
+    if (!r.snap) return -1;
+    return r.snap.players.filter(p => !p.ai && p.id !== 0).map(p => p.id).sort((a, b) => a - b).indexOf(r.snap.myId);
+  },
+  retry(err, type, gen) {
     const r = this._re; if (!r) return;
+    // antwortet der Gastgeber nicht mehr? (eigene Netzprobleme zählen nicht)
+    if (err && gen === r.gen) r.gone += type === 'peer-unavailable' ? 1 : type === 'timeout' ? 0.5 : 0;
+    const rank = this.successorRank(r);
+    if (err && rank >= 0 && r.gone >= 1 + 2 * rank) { this.takeOver(r); return; }
     if (Date.now() - r.t0 > 120000) { this._re = null; this.reset(); UI.error('Die Verbindung zur Party ist abgebrochen und kam nicht wieder.' + (err ? ' ' + err : ''), () => UI.party(), true); return; }
     r.n++;
     UI.show(`<div class="panel narrow"><h2>Verbindung verloren</h2>
@@ -154,7 +203,51 @@ const Party = HR.Party = {
       <p class="note">Bis du zurück bist, spielt ein Computer für dich weiter. Deine Punkte bleiben erhalten.</p>
       <nav class="list"><button data-act="pleave">Party verlassen</button></nav></div>`, () => Party.leave());
     clearTimeout(this._reT);
-    this._reT = setTimeout(() => { if (this._re === r) this.join(r.code, true); }, r.n === 1 ? 800 : 3000);
+    this._reT = setTimeout(() => { if (this._re === r) this.join(r.code, true, r.n % 2 ? r.gen : r.gen + 1); }, r.n === 1 ? 800 : 3000);
+  },
+
+  // Gastgeber-Wechsel: dieses Gerät führt die Party mit dem letzten bekannten Stand weiter
+  takeOver(r) {
+    const gen = r.gen + 1;
+    UI.busy('Der Gastgeber ist weg. Dieses Gerät übernimmt die Party …');
+    HR.Net.onMsg = (m, from) => this.msg(m, from);
+    HR.Net.onDrop = id => this.drop(id);
+    HR.Net.host(err => {
+      if (this._re !== r) { HR.Net.close(); return; }
+      if (err) { r.gone = 0; r.gen = gen; this.retry(); return; }   // jemand anderes war schneller: dort beitreten
+      this._re = null;
+      HR.Net.nextId = 20 * gen;
+      const P = this.P = r.snap, S = P.scores;
+      const [lo, hi] = HR.DIFFS[Game.diff][1], skill = (lo + hi) / 2;
+      const old = P.players.find(p => p.id === 0), me = P.players.find(p => p.id === P.myId);
+      P.host = true; P.gen = gen; P.waiting = [];
+      if (old) { this.moveId(old, 200 + gen); Object.assign(old, { ai: true, away: true, skill }); }
+      this.moveId(me, 0); me.kh = this.hash(this.key()); P.myId = 0; delete me.via; delete me.ping;
+      for (const p of P.players) if (p !== me && !p.ai) Object.assign(p, { ai: true, away: true, skill });
+      if (P.phase === 'lobby') P.players = P.players.filter(p => !p.ai);
+      if (P.phase === 'play') P.phase = 'intro';   // die laufende Runde beginnt neu
+      // Bereit sind vorerst nur echte Computergegner; wer nicht zurückkommt, wird nach 12 s übergangen
+      P.ready = P.players.filter(p => p.ai && !p.away).map(p => p.id);
+      setTimeout(() => { if (this.P !== P || P.phase !== 'intro') return; for (const p of P.players) if (p.away && !P.ready.includes(p.id)) P.ready.push(p.id); this.changed(); this.checkReady(); }, 12000);
+      HR.Net.limit = P.max;
+      Game.party = this; this.screen = null;
+      this.sys(me.name + ' ist jetzt Gastgeber.' + (P.phase === 'intro' ? ' Die Runde beginnt neu.' : ''));
+      Game.startDemo();
+      this.show();
+      this.watchVia();
+    }, HR.PARTY_PREFIX, this.netCode(r.code, gen));
+  },
+
+  // Punkte, Joker und Verlauf eines Spielers auf eine neue Nummer übertragen
+  moveId(p, nid) {
+    const P = this.P, old = p.id;
+    if (old === nid) return;
+    if (P.scores[old] != null) { P.scores[nid] = P.scores[old]; delete P.scores[old]; }
+    if (P.jokers && P.jokers[old] != null) { P.jokers[nid] = P.jokers[old]; delete P.jokers[old]; }
+    if (P.last && P.last.rows) for (const r of P.last.rows) if (r.id === old) r.id = nid;
+    for (const h of P.hist || []) for (const r of h.rows) if (r.id === old) r.id = nid;
+    P.ready = P.ready.filter(x => x !== old && x !== nid);
+    p.id = nid;
   },
 
   // alles zurücksetzen und die normalen Online-Rennen wieder anmelden
@@ -172,6 +265,14 @@ const Party = HR.Party = {
   leave() {
     this.setLastParty(null);
     this._bye = true; setTimeout(() => { this._bye = false; }, 1000);
+    const P = this.P;
+    // Verlässt der Gastgeber die Lobby oder die Siegerehrung, ist die Party zu Ende; mittendrin übernimmt ein anderer
+    if (P && P.host && !P.solo && (P.phase === 'lobby' || P.phase === 'final') && HR.Net.conns.size) {
+      HR.Net.broadcast({ t: 'pend' });
+      this.stopGame(); UI.busy('Party wird beendet …');
+      setTimeout(() => { this.reset(); Game.quitToMenu(); }, 300);
+      return;
+    }
     this.reset();
     Game.quitToMenu();
   },
@@ -181,9 +282,10 @@ const Party = HR.Party = {
     if (!this.isHost()) return;
     const P = this.P;
     HR.Net.broadcast({ t: 'pstate', s: {
-      code: P.code, phase: P.phase, max: P.max, rounds: P.rounds, pick: P.pick, picks: P.picks, players: P.players.map(({ key, ...q }) => q),
+      code: P.code, phase: P.phase, max: P.max, rounds: P.rounds, pick: P.pick, picks: P.picks, players: P.players,
       scores: P.scores, round: P.round, playlist: P.playlist, current: P.current, ready: P.ready, last: P.last,
       double: P.double, hist: P.hist, pid: P.pid,
+      joker: P.joker, jokers: P.jokers, teams: P.teams, gen: P.gen,
     } });
   },
 
@@ -196,26 +298,33 @@ const Party = HR.Party = {
     if (P.host) {
       if (m.t === 'phello') {
         if (this.comeBack(m, from)) return;
-        if (P.phase !== 'lobby') { HR.Net.sendTo(from, { t: 'pbusy' }); return; }
+        if (P.phase !== 'lobby') { this.lateJoin(m, from); return; }
         if (P.players.length >= P.max) { HR.Net.sendTo(from, { t: 'pfull', max: P.max }); return; }
         const used = P.players.map(p => p.color);
         const color = [0, 1, 2, 3, 4, 5, 6, 7].find(c => !used.includes(c));
         const name = this.uniqueName(String(m.name || 'Gast').trim().slice(0, 16) || 'Gast');
-        P.players.push({ id: from, name, color: color == null ? from % 8 : color, car: U.clamp(m.car | 0, 0, 3), key: String(m.key || '').slice(0, 40) || null });
+        P.players.push(this.newPlayer(m, from, name, color == null ? from % 8 : color));
+        this.balanceTeams();
         HR.Net.sendTo(from, { t: 'chatlog', list: this.chat.slice(-40) });
         HR.Audio.play('blip');
         this.sys(name + ' ist beigetreten.');
         this.changed();
       } else if (m.t === 'pcolor') { this.cycleColor(from); }
       else if (m.t === 'pready') { this.setReady(from); }
+      else if (m.t === 'pjoker') { this.setJoker(from); }
+      else if (m.t === 'pteam') { this.cycleTeam(from); }
+      else if (m.t === 'plook') { this.setLook(from, m); }
+      else if (m.t === 'emote') { if (this.player(from)) this.showEmote(from, m.i); }
       else if (this.ctl && this.ctl.msg) this.ctl.msg(m, from);
     } else {
       if (m.t === 'pstate') { this.applyState(m.s); }
       else if (m.t === 'chatlog') { this.chat = m.list || []; this.renderChat(); }
       else if (m.t === 'pgo') { this.startGame(m); }
       else if (m.t === 'pfull') { this.reset(); UI.error('Die Party ist schon voll (' + m.max + ' Spieler).', () => UI.party()); }
+      else if (m.t === 'emote') { this.showEmote(m.id, m.i, true); }
+      else if (m.t === 'pend') { this._bye = true; setTimeout(() => { this._bye = false; }, 1500); this.setLastParty(null); this.reset(); Game.startDemo(); UI.error('Der Gastgeber hat die Party beendet.', () => UI.main(), true); }
       else if (m.t === 'pwait') {
-        UI.show(`<div class="panel narrow"><h2>Wieder verbunden</h2><p class="note">Die laufende Runde spielt noch ein Computer für dich zu Ende. Ab der nächsten Runde bist du wieder selbst dabei.</p>
+        UI.show(`<div class="panel narrow"><h2>${m.late ? 'Gleich geht’s los' : 'Wieder verbunden'}</h2><p class="note">${m.late ? 'Du kommst in die laufende Party. Sobald diese Runde vorbei ist, spielst du mit.' : 'Die laufende Runde spielt noch ein Computer für dich zu Ende. Ab der nächsten Runde bist du wieder selbst dabei.'}</p>
           <nav class="list"><button data-act="pleave">Party verlassen</button></nav></div>`, () => Party.leave());
       }
       else if (m.t === 'pbusy') { this.reset(); UI.error('Die Party läuft gerade. Neue Mitspieler können nur in der Lobby beitreten.', () => UI.party()); }
@@ -243,6 +352,7 @@ const Party = HR.Party = {
     const P = this.P;
     if (!P) return;
     if (P.host) {
+      P.waiting = (P.waiting || []).filter(q => q.id !== id);
       for (const q of P.players) if (q.back === id) delete q.back;   // war gerade dabei, zurückzukommen
       const p = this.player(id);
       if (p && !p.ai && P.phase !== 'lobby') {
@@ -270,14 +380,14 @@ const Party = HR.Party = {
 
   // Gastgeber: meldet sich ein Mitspieler zurück, der die Verbindung verloren hatte (gleicher Geräteschlüssel)?
   comeBack(m, from) {
-    const P = this.P, key = String(m.key || '');
+    const P = this.P, key = m.key ? this.hash(String(m.key)) : '';
     if (!key) return false;
     if (P.phase === 'lobby') {   // in der Lobby: hängende alte Verbindung desselben Geräts entfernen, dann normal beitreten
-      const old = P.players.find(q => q.key === key && q.id !== from && !q.ai);
+      const old = P.players.find(q => q.kh === key && q.id !== from && !q.ai);
       if (old) { const c = HR.Net.conns.get(old.id); HR.Net.drop(old.id, 'Gerät hat sich neu verbunden'); if (c) try { c.close(); } catch (_) { } }
       return false;
     }
-    const p = P.players.find(q => q.key === key && q.id !== from);
+    const p = P.players.find(q => q.kh === key && q.id !== from);
     if (!p) return false;
     // alte Verbindung hängt noch (der Gastgeber hat den Abbruch noch nicht bemerkt): jetzt schließen
     if (!p.away) { const c = HR.Net.conns.get(p.id); HR.Net.drop(p.id, 'Gerät hat sich neu verbunden'); if (c) try { c.close(); } catch (_) { } }
@@ -290,19 +400,99 @@ const Party = HR.Party = {
 
   // Spieler unter seiner neuen Verbindungsnummer weiterführen, Punkte mitnehmen
   rekey(p, nid) {
-    const P = this.P, old = p.id;
-    if (old !== nid) {
-      P.scores[nid] = P.scores[old] || 0; delete P.scores[old];
-      P.ready = P.ready.filter(x => x !== old && x !== nid);
-      if (P.last && P.last.rows) for (const r of P.last.rows) if (r.id === old) r.id = nid;
-      for (const h of P.hist || []) for (const r of h.rows) if (r.id === old) r.id = nid;
-      p.id = nid;
-    }
+    this.moveId(p, nid);
     delete p.back; delete p.away; p.ai = false; delete p.skill;
     this.sys(p.name + ' ist wieder dabei.');
     this.changed();
   },
   rekeyAll() { for (const p of this.P.players.slice()) if (p.back != null) this.rekey(p, p.back); },
+
+  newPlayer(m, from, name, color) {
+    return { id: from, name, color, car: U.clamp(m.car | 0, 0, 3), kh: m.key ? this.hash(String(m.key)) : null,
+      hat: U.clamp(m.hat | 0, 0, HR.Extras.HATS.length - 1), glasses: U.clamp(m.glasses | 0, 0, HR.Extras.GLASSES.length - 1) };
+  },
+
+  // Später einsteigen: neue Mitspieler übernehmen den Platz (und die Punkte) eines Computergegners
+  lateJoin(m, from) {
+    const P = this.P;
+    const bots = P.players.filter(p => p.ai && !p.away).length, waiting = P.waiting || (P.waiting = []);
+    if (waiting.length >= bots + (P.max - P.players.length)) { HR.Net.sendTo(from, { t: 'pfull', max: P.max }); return; }
+    const np = this.newPlayer(m, from, this.uniqueName(String(m.name || 'Gast').trim().slice(0, 16) || 'Gast'), 0);
+    HR.Net.sendTo(from, { t: 'chatlog', list: this.chat.slice(-40) });
+    if (P.phase === 'play' || P.phase === 'final') {
+      waiting.push(np);
+      HR.Net.sendTo(from, { t: 'pwait', late: true });
+      this.sys(np.name + ' steigt gleich ein.');
+    } else this.admit(np);
+  },
+  admit(np) {
+    const P = this.P;
+    const bot = P.players.filter(p => p.ai && !p.away).sort((a, b) => (P.scores[a.id] || 0) - (P.scores[b.id] || 0))[0];
+    if (bot) {
+      np.color = bot.color; np.team = bot.team;
+      const i = P.players.indexOf(bot);
+      this.moveId(bot, np.id);
+      P.players[i] = np;
+      this.sys(np.name + ' ist eingestiegen und übernimmt den Platz von ' + bot.name + '.');
+    } else {
+      const used = P.players.map(p => p.color);
+      np.color = [0, 1, 2, 3, 4, 5, 6, 7].find(c => !used.includes(c)) || 0;
+      if (P.teams) np.team = P.players.filter(p => p.team === 0).length <= P.players.filter(p => p.team === 1).length ? 0 : 1;
+      P.players.push(np); P.scores[np.id] = 0;
+      this.sys(np.name + ' ist eingestiegen.');
+    }
+    HR.Audio.play('blip');
+    this.changed();
+  },
+  admitWaiting() { const w = this.P.waiting || []; this.P.waiting = []; for (const np of w) if (HR.Net.conns.has(np.id)) this.admit(np); },
+
+  // ---------- Joker, Teams, Figur, Emotes ----------
+  canJoker(id) { const P = this.P; return !!P.joker && !P.practice && P.rounds > 1 && !this.bonusRound() && P.jokers[id] == null; },
+  useJoker() { if (this.P.host) this.setJoker(0); else HR.Net.send({ t: 'pjoker' }); },
+  setJoker(id) {
+    const P = this.P, p = this.player(id);
+    if (!p || P.phase !== 'intro' || !this.canJoker(id)) return;
+    P.jokers[id] = P.round;
+    this.sys('🃏 ' + p.name + ' setzt den Joker: doppelte Punkte in dieser Runde.');
+    this.changed();
+    if (id === P.myId) this.show();
+  },
+  cycleTeam(id) {
+    const P = this.P, p = this.player(id); if (!p || !P.teams || P.phase !== 'lobby') return;
+    p.team = p.team ? 0 : 1;
+    if (P.solo) for (const q of P.players) if (q.ai) q.team = (q.id % 2 === 0) ? p.team : 1 - p.team;
+    this.changed();
+  },
+  myTeam() { if (this.P.host) this.cycleTeam(0); else HR.Net.send({ t: 'pteam' }); },
+  setLook(id, look) {
+    const p = this.player(id); if (!p) return;
+    p.hat = U.clamp(look.hat | 0, 0, HR.Extras.HATS.length - 1); p.glasses = U.clamp(look.glasses | 0, 0, HR.Extras.GLASSES.length - 1);
+    this.changed();
+  },
+  sendEmote(i) {
+    const P = this.P; if (!P || P.solo || performance.now() - (this._em || 0) < 700) return;
+    this._em = performance.now();
+    if (P.host) this.showEmote(0, i); else HR.Net.send({ t: 'emote', i });
+  },
+  showEmote(id, i, fromHost) {
+    const P = this.P; i = U.clamp(i | 0, 0, HR.Extras.EMOTES.length - 1);
+    if (P.host && !fromHost) HR.Net.broadcast({ t: 'emote', id, i });
+    HR.Extras.active[id] = { e: i, t: performance.now() };
+    const p = this.player(id);
+    if (p && this.ctl && !this.arena) UI.toast(p.name + ' ' + HR.Extras.EMOTES[i]);
+    if (P.phase !== 'play') { PUI.players(); clearTimeout(this._emT); this._emT = setTimeout(() => { if (this.P && this.P.phase !== 'play') PUI.players(); }, 2600); }
+  },
+  // Namensschild über einem Auto im Rennen
+  tagName(c) {
+    const P = this.P; if (!P || !this.ctl) return c.name;
+    const p = this.player(+String(c.id).slice(1)); if (!p) return c.name;
+    return (HR.Extras.patterns() ? HR.Extras.symbol(this.color(p)) + ' ' : '') + (P.teams ? HR.Extras.TEAMS[p.team | 0] + ' · ' : '') + c.name + ' ' + HR.Extras.emoteOf(p.id);
+  },
+  // Teamwertung; ungleich große Teams werden auf die Größe des größeren hochgerechnet
+  teamScores() {
+    const P = this.P, m = [0, 1].map(t => P.players.filter(p => (p.team | 0) === t)), big = Math.max(m[0].length, m[1].length);
+    return m.map((list, t) => ({ team: t, n: list.length, pts: list.length ? Math.round(list.reduce((s, p) => s + (P.scores[p.id] || 0), 0) * big / list.length) : 0, names: list.map(p => p.name) }));
+  },
 
   // ---------- Chat ----------
   sendChat(text) {
@@ -350,6 +540,8 @@ const Party = HR.Party = {
     if (key === 'rounds') P.rounds = U.clamp(P.rounds + val, 1, 20);
     if (key === 'pick') P.pick = val;
     if (key === 'double') P.double = !!val;
+    if (key === 'joker') P.joker = !!val;
+    if (key === 'teams') { P.teams = !!val; if (P.teams && !P.solo) this.balanceTeams(); }
     if (key === 'toggle') { P.picks = P.picks.includes(val) ? P.picks.filter(c => c !== val) : HR.GAME_ORDER.filter(c => c === val || P.picks.includes(c)); }
     if (key === 'all') P.picks = val ? HR.GAME_ORDER.slice() : [];
     HR.Net.limit = P.max;
@@ -378,7 +570,8 @@ const Party = HR.Party = {
       list.push(...bag);
     }
     P.playlist = list.slice(0, P.rounds);
-    if (!P.solo) this.addBots();
+    if (!P.solo) { this.addBots(); this.balanceTeams(); }
+    P.jokers = {}; P.waiting = [];
     P.scores = {}; for (const p of P.players) P.scores[p.id] = 0;
     P.round = 0; P.last = null; P.hist = []; P.pid = (P.code || 'solo') + '-' + Date.now().toString(36);
     this.sys('Die Party beginnt: ' + P.rounds + (P.rounds === 1 ? ' Runde.' : ' Runden.'));
@@ -390,6 +583,8 @@ const Party = HR.Party = {
     if (P.round >= P.rounds) { P.phase = 'final'; this.changed(); this.show(); return; }
     P.round += 1;
     P.ready = P.players.filter(p => p.ai).map(p => p.id);   // Computergegner sind immer bereit
+    // Computergegner setzen ihren Joker irgendwann
+    for (const p of P.players) if (p.ai && !p.away && this.canJoker(p.id) && Math.random() < 0.7 / Math.max(1, P.rounds - P.round)) P.jokers[p.id] = P.round;
     if (P.pick === 'pick') { P.current = null; P.phase = 'choose'; }
     else { P.current = P.playlist[P.round - 1]; P.phase = 'intro'; }
     this.broadcastState();
@@ -433,7 +628,7 @@ const Party = HR.Party = {
     const P = this.P; if (!P.host || P.phase !== 'intro') return;
     const def = HR.GAMES[P.current];
     const seed = Math.floor(Math.random() * 2 ** 31);
-    const players = P.players.map(p => ({ id: p.id, name: p.name, color: p.color, car: p.car, ai: p.ai, skill: p.skill }));
+    const players = P.players.map(p => ({ id: p.id, name: p.name, color: p.color, car: p.car, ai: p.ai, skill: p.skill, hat: p.hat, glasses: p.glasses, team: P.teams ? p.team | 0 : null }));
     const setup = def.setup ? def.setup(players, seed) : null;
     P.phase = 'play';
     this.broadcastState();
@@ -453,6 +648,7 @@ const Party = HR.Party = {
 
   startGame(m) {
     this.stopGame();
+    HR.Replay.drop();
     this.logPhase();
     const def = HR.GAMES[m.code];
     UI.hide();
@@ -481,7 +677,8 @@ const Party = HR.Party = {
     rows.forEach((r, i) => {
       if (i === 0 || r.s !== rows[i - 1].s) place = i;
       r.place = place + 1;
-      r.pts = (HR.POINTS[place] || 0) * (x2 ? 2 : 1);
+      r.joker = !!P.jokers && P.jokers[r.id] === P.round;
+      r.pts = (HR.POINTS[place] || 0) * (x2 || r.joker ? 2 : 1);
       P.scores[r.id] = (P.scores[r.id] || 0) + r.pts;
     });
     P.last = { code: P.current, rows, x2 };
@@ -489,6 +686,7 @@ const Party = HR.Party = {
     P.phase = 'round';
     this.stopGame();
     this.rekeyAll();
+    this.admitWaiting();
     Game.startDemo();
     this.broadcastState();
     this.show();
@@ -502,8 +700,9 @@ const Party = HR.Party = {
     const P = this.P; if (!P.host) return;
     this.stopGame();
     if (!P.solo) this.rekeyAll();
-    P.phase = 'lobby'; P.round = 0; P.ready = []; P.current = null;
-    if (!P.solo) P.players = P.players.filter(p => !p.ai);
+    if (P.practice) { this.reset(); Game.startDemo(); UI.practice(); return; }
+    P.phase = 'lobby'; P.round = 0; P.ready = []; P.current = null; P.jokers = {};
+    if (!P.solo) { P.players = P.players.filter(p => !p.ai); this.admitWaiting(); }
     this.broadcastState();
     Game.startDemo();
     this.show();
@@ -544,7 +743,7 @@ const Party = HR.Party = {
 // Party-Bildschirme
 // ======================================================================
 const PUI = HR.PUI = {
-  dot(p) { return HR.THEME === 'neon' ? `<span class="pdot">${HR.ST.tokenSVG(Party.color(p), 22)}</span>` : `<span class="pdot" style="background:${U.rgb(Party.color(p))}"></span>`; },
+  dot(p) { return HR.THEME === 'neon' ? `<span class="pdot">${HR.ST.tokenSVG(Party.color(p), 22)}</span>` : `<span class="pdot" style="background:${U.rgb(Party.color(p))}">${HR.Extras.patterns() ? HR.Extras.symbol(Party.color(p)) : ''}</span>`; },
 
   chatBox() {
     return `<section class="pchat"><h3>Chat</h3><div id="pchatlog" class="chatlog" aria-live="polite"></div>
@@ -578,12 +777,13 @@ const PUI = HR.PUI = {
     ul.innerHTML = P.players.map(p => {
       let right = p.away ? (p.back != null ? '<small class="wait">kommt zurück</small>' : '<small class="wait">getrennt · Computer spielt</small>') : p.ai ? '<small>Computer</small>' : p.id === 0 && !P.solo ? '<small>Gastgeber</small>' : phase === 'lobby' ? UI.viaTag(p) : '';
       if (phase === 'intro' && !p.away) right = P.ready.includes(p.id) ? '<small class="ok">✓ bereit</small>' : '<small class="wait">liest …</small>';
-      if (phase === 'round' || phase === 'final') right = `<small>${P.scores[p.id] || 0} Pkt.</small>`;
+      if ((phase === 'round' || phase === 'final') && !P.practice) right = `<small>${P.scores[p.id] || 0} Pkt.</small>`;
       const me = p.id === P.myId;
       const dot = !(me && phase === 'lobby') ? this.dot(p) : HR.THEME === 'neon'
         ? `<button class="pdot btn" data-act="pcolor" title="Farbe und Symbol wechseln" aria-label="Farbe und Symbol wechseln">${HR.ST.tokenSVG(Party.color(p), 26)}</button>`
-        : `<button class="pdot btn" data-act="pcolor" title="Farbe wechseln" aria-label="Farbe wechseln" style="background:${U.rgb(Party.color(p))}"></button>`;
-      return `<li class="${me ? 'me' : ''}">${dot}<b>${UI.esc(p.name)}</b>${right}</li>`;
+        : `<button class="pdot btn" data-act="pcolor" title="Farbe wechseln" aria-label="Farbe wechseln" style="background:${U.rgb(Party.color(p))}">${HR.Extras.patterns() ? HR.Extras.symbol(Party.color(p)) : ''}</button>`;
+      const team = !P.teams ? '' : me && phase === 'lobby' ? `<button class="team t${p.team | 0}" data-act="pteam" title="Team wechseln">Team ${HR.Extras.TEAMS[p.team | 0]} ⇄</button>` : `<span class="team t${p.team | 0}">${HR.Extras.TEAMS[p.team | 0]}</span>`;
+      return `<li class="${me ? 'me' : ''}">${dot}<b>${UI.esc(p.name)} ${HR.Extras.emoteOf(p.id)}</b>${team}${right}</li>`;
     }).join('');
     const c = document.getElementById('pcount'); if (c) c.textContent = phase === 'lobby' && !P.solo ? `(${P.players.length}/${P.max})` : `(${P.players.length})`;
     UI.bind(ul);
@@ -636,6 +836,11 @@ const PUI = HR.PUI = {
       <div class="pstep"><span>Bonusrunde</span><div class="seg">
         <button class="${P.double ? '' : 'on'}" data-act="pdouble" data-arg="0" ${dis}>Aus</button>
         <button class="${P.double ? 'on' : ''}" data-act="pdouble" data-arg="1" ${dis}>Letzte doppelt</button></div></div>
+      ${['joker', 'teams'].map(k => `<div class="pstep"><span>${k === 'joker' ? 'Joker' : 'Teams'}</span><div class="seg">
+        <button class="${P[k] ? '' : 'on'}" data-act="pflag" data-arg="${k}:0" ${dis}>Aus</button>
+        <button class="${P[k] ? 'on' : ''}" data-act="pflag" data-arg="${k}:1" ${dis}>${k === 'joker' ? 'Einer pro Spieler' : 'Zwei Teams'}</button></div></div>`).join('')}
+      ${P.teams ? '<p class="note">Die Punkte zählen fürs Team. In der Spielerliste kannst du dein Team wechseln. In den Spielen kann man auch Teamkollegen treffen. Team A hat einen weißen Ring, Team B einen schwarzen.</p>' : ''}
+      <p class="note"><button class="link" data-act="look" data-arg="party">Meine Figur: Hut und Brille</button></p>
       <p class="note">${P.pick === 'random' ? `Jede Runde kommt ein zufälliges Spiel aus allen ${n} Minispielen.` : `Vor jeder Runde wählt ${host ? 'du' : UI.esc(Party.hostName())} eines der ${n} Minispiele aus.`}</p>
       <div class="games">${games}</div>
       ${P.solo ? `<nav class="list row"><button class="hot" data-act="pstart">Starten</button></nav>
@@ -676,9 +881,10 @@ const PUI = HR.PUI = {
       <h3>Ziel</h3><p>${def.goal}</p>
       <h3>Steuerung</h3>
       <div class="ctrl"><div class="${touch ? 'cur' : ''}"><b>Touch</b><span>${def.touch}</span></div><div class="${touch ? '' : 'cur'}"><b>Tastatur</b><span>${def.keys}</span></div></div>
-      <nav class="list row"><button class="hot" data-act="pready" ${P.ready.includes(P.myId) ? 'disabled' : 'autofocus'}>${P.ready.includes(P.myId) ? 'Warte auf die anderen …' : P.solo ? 'Los!' : 'Bereit!'}</button></nav>
+      ${P.jokers && P.jokers[P.myId] === P.round ? '<p class="bonus">🃏 Dein Joker zählt: doppelte Punkte für dich in dieser Runde!</p>' : ''}
+      <nav class="list row">${Party.canJoker(P.myId) && P.players.some(p => p.id === P.myId) ? '<button data-act="pjoker">🃏 Joker setzen (doppelte Punkte)</button>' : ''}<button class="hot" data-act="pready" ${P.ready.includes(P.myId) ? 'disabled' : 'autofocus'}>${P.ready.includes(P.myId) ? 'Warte auf die anderen …' : P.solo ? 'Los!' : 'Bereit!'}</button></nav>
       <p class="note" id="preadynote"></p></div>`;
-    this.frame(def.name, `Runde ${P.round} von ${P.rounds}`, body);
+    this.frame(def.name, P.practice ? 'Üben ohne Wertung' : `Runde ${P.round} von ${P.rounds}`, body);
     this.refresh.intro();
   },
 
@@ -686,15 +892,22 @@ const PUI = HR.PUI = {
   round() {
     const P = Party.P, last = P.last, def = HR.GAMES[last.code];
     const rows = last.rows.map(r => { const p = Party.player(r.id) || { name: '?', color: 0 };
-      return `<tr class="${r.id === P.myId ? 'me' : ''}"><td>${r.place}.</td><td>${this.dot(p)}${UI.esc(p.name)}</td><td>${UI.esc(r.txt || '')}</td><td class="num">+${r.pts}</td></tr>`; }).join('');
+      return `<tr class="${r.id === P.myId ? 'me' : ''}"><td>${r.place}.</td><td>${this.dot(p)}${UI.esc(p.name)}</td><td>${UI.esc(r.txt || '')}</td><td class="num">+${r.pts}${r.joker ? ' 🃏' : ''}</td></tr>`; }).join('');
     const stand = Party.standings().map((p, i) => `<tr class="${p.id === P.myId ? 'me' : ''}"><td>${i + 1}.</td><td>${this.dot(p)}${UI.esc(p.name)}</td><td class="num">${P.scores[p.id] || 0}</td></tr>`).join('');
     const lastRound = P.round >= P.rounds;
-    const body = `<div class="tablewrap"><table class="res"><thead><tr><th>#</th><th>Spieler</th><th>Ergebnis</th><th class="num">Punkte</th></tr></thead><tbody>${rows}</tbody></table></div>
+    if (P.practice) {
+      this.frame('Ergebnis: ' + def.name, 'Üben ohne Wertung', `<div id="preplay"></div><div class="tablewrap"><table class="res"><thead><tr><th>#</th><th>Spieler</th><th>Ergebnis</th></tr></thead><tbody>${last.rows.map(r => { const p = Party.player(r.id) || { name: '?', color: 0 }; return `<tr class="${r.id === P.myId ? 'me' : ''}"><td>${r.place}.</td><td>${this.dot(p)}${UI.esc(p.name)}</td><td>${UI.esc(r.txt || '')}</td></tr>`; }).join('')}</tbody></table></div>
+        <nav class="list row"><button class="hot" data-act="pagain" autofocus>Nochmal</button><button data-act="plobby">Anderes Spiel</button></nav>`);
+      HR.Audio.play('finish'); HR.Replay.mount();
+      return;
+    }
+    const body = `<div id="preplay"></div><div class="tablewrap"><table class="res"><thead><tr><th>#</th><th>Spieler</th><th>Ergebnis</th><th class="num">Punkte</th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${this.teamTable()}
       <h3>Gesamtwertung</h3><div class="tablewrap"><table class="res"><tbody>${stand}</tbody></table></div>
       ${P.host ? `<nav class="list row"><button class="hot" data-act="pnext" autofocus>${lastRound ? 'Zur Siegerehrung' : 'Nächste Runde'}</button></nav><p class="note" id="pauto"></p>`
         : `<p class="note wait">${UI.esc(Party.hostName())} startet gleich ${lastRound ? 'die Siegerehrung' : 'die nächste Runde'} …</p>`}`;
     this.frame('Ergebnis: ' + def.name, `Runde ${P.round} von ${P.rounds}${last.x2 ? ' · Bonusrunde, doppelte Punkte' : ''}`, body);
-    HR.Audio.play('finish');
+    HR.Audio.play('finish'); HR.Replay.mount();
     if (P.host) {
       // nach 20 Sekunden geht es von selbst weiter
       let left = 20;
@@ -710,13 +923,23 @@ const PUI = HR.PUI = {
   },
 
   // --- Siegerehrung ---
+  teamTable() {
+    const P = Party.P; if (!P.teams) return '';
+    return `<h3>Teamwertung</h3><div class="tablewrap"><table class="res"><tbody>${Party.teamScores().filter(t => t.n).sort((a, b) => b.pts - a.pts).map(t => `<tr class="${(Party.player(P.myId) || {}).team === t.team ? 'me' : ''}"><td><span class="team t${t.team}">Team ${HR.Extras.TEAMS[t.team]}</span></td><td>${UI.esc(t.names.join(', '))}</td><td class="num">${t.pts}</td></tr>`).join('')}</tbody></table></div>`;
+  },
+  champ(st) {
+    const P = Party.P;
+    if (P.teams) { const t = Party.teamScores(); return t[0].pts === t[1].pts ? 'Unentschieden zwischen den Teams!' : `Team ${HR.Extras.TEAMS[t[0].pts > t[1].pts ? 0 : 1]} gewinnt die Party!`; }
+    return st[0] ? UI.esc(st[0].name) + ' gewinnt die Party!' : '';
+  },
+
   final() {
     const P = Party.P, st = Party.standings();
     const pod = [1, 0, 2].map(i => { const p = st[i]; if (!p) return '<div class="pod empty"></div>';
       return `<div class="pod p${i + 1}"><span class="pname">${this.dot(p)}${UI.esc(p.name)}</span><span class="ppts">${P.scores[p.id] || 0} Punkte</span><div class="block">${i + 1}</div></div>`; }).join('');
     const rest = st.map((p, i) => `<tr class="${p.id === P.myId ? 'me' : ''}"><td>${i + 1}.</td><td>${this.dot(p)}${UI.esc(p.name)}</td><td class="num">${P.scores[p.id] || 0} Pkt.</td></tr>`).join('');
     HR.Stats.record(P);
-    const body = `<p class="champ">${st[0] ? UI.esc(st[0].name) + ' gewinnt die Party!' : ''}</p><div class="podium">${pod}</div>
+    const body = `<p class="champ">${this.champ(st)}</p>${this.teamTable()}<div class="podium">${pod}</div>
       ${HR.Stats.awardsHtml(P)}
       <div class="tablewrap"><table class="res"><tbody>${rest}</tbody></table></div>
       ${P.host ? `<nav class="list row"><button class="hot" data-act="plobby" autofocus>${P.solo ? 'Nochmal spielen' : 'Neue Party-Runde'}</button><button data-act="pstats">Bestenliste</button><button data-act="pleave">${P.solo ? 'Beenden' : 'Party beenden'}</button></nav>`
@@ -774,6 +997,15 @@ Object.assign(UI.acts, {
   pset(a) { const [k, d] = a.split(':'); Party.set(k, +d); },
   ppick(v) { Party.set('pick', v); },
   pdouble(v) { Party.set('double', v === '1'); },
+  pflag(a) { const [k, v] = a.split(':'); Party.set(k, v === '1'); },
+  pteam() { Party.myTeam(); },
+  pjoker() { Party.useJoker(); },
+  pagain() { Party.practiceAgain(Party.P.current); },
+  practice() { UI.practice(); },
+  ppractice(c) { Party.createPractice(c); },
+  look(from) { UI.look(from === 'party' ? () => { Party.screen = null; Party.show(); } : () => UI.settings()); },
+  hat(d) { UI.lookStep('hat', +d); },
+  glasses(d) { UI.lookStep('glasses', +d); },
   ptoggle(c) { Party.set('toggle', c); },
   pall(v) { Party.set('all', v === '1'); },
   pstart() { Party.start(); },
@@ -819,6 +1051,37 @@ UI.hotspotSteps = function (invite) {
   return `<div class="hotspot"><p class="note"><b>1.</b> Öffne <b>Einstellungen → WLAN</b> und verbinde dich mit <b>${this.esc(hs.ssid)}</b>.</p>
     ${hs.pass ? `<p class="note">Passwort: <b class="pw">${this.esc(hs.pass)}</b> <button class="link" data-act="hcopy">kopieren</button></p>` : ''}
     <p class="note"><b>2.</b> Komm hierher zurück und tippe auf <b>Beitreten</b>.</p></div>`;
+};
+
+// Üben: ein Minispiel aussuchen
+UI.practice = function () {
+  const cards = HR.GAME_ORDER.map(c => { const g = HR.GAMES[c]; return `<button class="gcard" data-act="ppractice" data-arg="${c}"><i>${g.kind === 'race' ? 'Fahrspiel' : 'Arena-Spiel'}</i><strong>${g.name}</strong><span>${g.short || ''}</span></button>`; }).join('');
+  this.show(`<div class="panel wide"><header><button class="backbtn" data-act="back">‹ Zurück</button><h2>Üben</h2></header>
+    <p class="note">Jedes Minispiel zum Ausprobieren, gegen 3 Computergegner und ohne Wertung.</p><div class="gcards">${cards}</div></div>`, () => this.main());
+  const b = this.el.querySelector('.gcard'); if (b) b.focus({ preventScroll: true });
+};
+
+// Figur gestalten: Hut und Brille
+UI.look = function (back) {
+  this._lookBack = back;
+  const s = Game.settings, E = HR.Extras;
+  const row = (key, names) => `<div class="lookrow"><button class="arrow small" data-act="${key}" data-arg="-1" aria-label="vorheriges">◄</button><b>${names[s[key] | 0]}</b><button class="arrow small" data-act="${key}" data-arg="1" aria-label="nächstes">►</button></div>`;
+  this.show(`<div class="panel narrow"><header><button class="backbtn" data-act="back">‹ Zurück</button><h2>Meine Figur</h2></header>
+    <canvas id="lookcv" width="320" height="360"></canvas>${row('hat', E.HATS)}${row('glasses', E.GLASSES)}
+    <p class="note">Emotes schickst du in einer Party über den Knopf 😀 oder mit den Tasten 1 bis 6.</p></div>`, () => { const b = this._lookBack; this._lookBack = null; b ? b() : this.main(); });
+  const g = this.el.querySelector('#lookcv').getContext('2d'), me = Party.P && Party.player(Party.me()), col = me ? Party.color(me) : HR.PARTY_COLORS[0];
+  HR.ST.char(g, 160, 230, 105, col, { still: true, look: [0, 0.2] });
+  E.wear(g, 160, 230, 105, s.hat | 0, s.glasses | 0);
+};
+UI.lookStep = function (key, d) {
+  const s = Game.settings, n = (key === 'hat' ? HR.Extras.HATS : HR.Extras.GLASSES).length;
+  s[key] = ((s[key] | 0) + d + n) % n; Game.save();
+  const P = Party.P;
+  if (P) { if (P.host) Party.setLook(0, s); else HR.Net.send(Object.assign({ t: 'plook' }, Party.look())); }
+  const back = this._lookBack;
+  // setLook zeichnet die Lobby neu, daher die Figurenseite wieder obenauf legen
+  this.look(back);
+  const b = this.el.querySelector(`[data-act="${key}"][data-arg="${d}"]`); if (b) b.focus({ preventScroll: true });
 };
 
 // Menü während eines Party-Spiels

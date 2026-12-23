@@ -70,7 +70,7 @@ HR.Input = {
       const side = views.length > 1 && views[1].x > 0;
       B.push({ player: -1, action: 'pause', x: W / 2, y: side ? H - 34 : 30, r: 22, label: 'II' });
     }
-    this.buttons = B;
+    this.buttons = this.mirror(B, views.length === 1 ? W : 0);
   },
 
   // Party-Spiele wie ein Controller: links das Steuerkreuz, rechts die Aktionstasten, oben die Pause
@@ -82,7 +82,13 @@ HR.Input = {
     const pos = [[W - m - r * 1.1, H - m - r * 1.1], [W - m - r * 3.3, H - m - r * 2.0], [W - m - r * 1.1, H - m - r * 3.4]];
     btns.slice(0, 3).forEach(([action, label], j) => B.push({ player: 0, action, x: pos[j][0], y: pos[j][1], r: r * (j ? 0.95 : 1.1), label, k: j }));
     B.push({ player: -1, action: 'pause', x: W / 2, y: 30, r: 22, label: 'II' });
-    this.buttons = B;
+    this.buttons = this.mirror(B, W);
+  },
+
+  // Linkshänder: Steuerkreuz rechts, Aktionstasten links
+  mirror(B, W) {
+    if (W && typeof Game !== 'undefined' && Game.settings.lefty) for (const b of B) if (b.action !== 'pause') b.x = W - b.x;
+    return B;
   },
 
   // Richtungen, die ein Finger auf dem Steuerkreuz drückt (auch schräg)
@@ -179,6 +185,7 @@ HR.Input = {
     } else {
       if (edge('start') || edge('back')) key('Escape');
       if (edge('a') && !this.actKeys) key('Enter');
+      if (edge('y') && HR.Party.P && !HR.Party.P.solo) HR.Party.sendEmote(4);
     }
     this.padPrev = pads;
   },

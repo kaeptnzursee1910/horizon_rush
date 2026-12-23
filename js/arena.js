@@ -11,7 +11,7 @@ HR.ArenaGame = class {
     this.W = def.W || 1600; this.H = def.H || 1000;
     this.S = def.init(ctx.players.map(p => ({ id: p.id, name: p.name, c: p.color })), U.rng(ctx.seed), this);
     this.S.time = 0;
-    this.names = {}; for (const p of ctx.players) this.names[p.id] = p.name;
+    this.names = {}; this.looks = {}; for (const p of ctx.players) { this.names[p.id] = p.name; this.looks[p.id] = p; }
     this.phase = 'count'; this.count = 3.5; this.goT = 0; this.acc = 0; this.snapT = 0; this.sendT = 0; this.endT = 0;
     this.inputs = {}; this.edges = {}; this.prevIn = {}; this.myPrev = 0; this.lastSent = -1; this.pendEdge = 0;
     this.snaps = []; this.fx = []; this.fxSeq = 0; this.fxSeen = 0; this.ended = false;
@@ -24,6 +24,7 @@ HR.ArenaGame = class {
 
   start() {
     HR.Party.arena = this;
+    HR.Replay.begin(this);
     HR.Input.actKeys = true;
     HR.Audio.stopEngines();
     this.layout();
@@ -35,6 +36,7 @@ HR.ArenaGame = class {
   layout() { HR.Input.layoutPad(this.def.btns || [], Game.W, Game.H); }
 
   stop() {
+    HR.Replay.finish(this);
     if (HR.Party.arena === this) HR.Party.arena = null;
     window.removeEventListener('resize', this._rl);
     HR.Input.buttons = [];
@@ -106,6 +108,7 @@ HR.ArenaGame = class {
     } else this.interp();
     if (this.goT > 0) this.goT -= dt;
     if (this.def.local) this.def.local(this.S, dt, this);
+    HR.Replay.record(this, dt);
   }
 
   step(dt) {
@@ -152,7 +155,7 @@ HR.ArenaGame = class {
       this.phase = m.ph; this.count = m.c;
       for (const f of m.fx || []) {
         if (f[0] <= this.fxSeen) continue;
-        this.fxSeen = f[0];
+        this.fxSeen = f[0]; (this.heard || (this.heard = [])).push(f[1]);
         if (f[2] === -1 || f[2] === this.me) HR.Audio.play(f[1]);
       }
     }
@@ -256,7 +259,12 @@ HR.ArenaGame = class {
   // Party-Figur eines Spielers mit "DU"-Pfeil
   fig(g, p, x, y, r, o) {
     o = Object.assign({ t: this.S.time }, o || {});
+    const lk = this.looks[p.id] || {};
+    if (lk.team != null && !o.dead) HR.Extras.ring(g, lk.team, x, y, r);
     HR.ST.char(g, x, y, r, this.color(p), o);
+    if (!o.dead && !o.noMark) HR.Extras.wear(g, x, y, r, o.hat ? 0 : lk.hat | 0, lk.glasses | 0);
+    const em = !this.show && HR.Extras.emoteOf(p.id);
+    if (em) HR.Extras.bubble(g, em, x + r * 1.3, y - r * 1.9, Math.max(16, r * 0.8));
     if (p.id === this.me && !o.dead && !o.noMark) HR.ST.you(g, x, y - r * (o.hat ? 1.9 : 1.25), this.S.time, r > 22 ? 'DU' : '');
   }
 
@@ -278,7 +286,10 @@ HR.ArenaGame = class {
       g.font = `${p.id === this.me ? 'bold ' : ''}${fs}px ${HR.FONT}`; g.textAlign = 'left'; g.textBaseline = 'top';
       g.fillStyle = p.id === this.me ? Y : '#fff';
       let nm = this.name(p.id); if (nm.length > 12) nm = nm.slice(0, 11) + '…';
-      g.fillText(nm, 12 + fs * 1.2, y + lh * 0.12);
+      const lk = this.looks[p.id] || {};
+      if (HR.Extras.patterns()) HR.Extras.drawSymbol(g, this.color(p), 12 + fs * 0.4, y + lh * 0.2 + fs * 0.4, fs * 0.8);
+      g.font = `${p.id === this.me ? 'bold ' : ''}${fs}px ${HR.FONT}`; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillStyle = p.id === this.me ? Y : '#fff';
+      g.fillText((lk.team != null ? HR.Extras.TEAMS[lk.team] + ' ' : '') + nm + ' ' + HR.Extras.emoteOf(p.id), 12 + fs * 1.2, y + lh * 0.12);
       g.textAlign = 'right'; g.fillStyle = out ? 'rgb(255,120,110)' : '#fff';
       g.fillText(out ? 'raus' : st, w, y + lh * 0.12);
       g.globalAlpha = 1;

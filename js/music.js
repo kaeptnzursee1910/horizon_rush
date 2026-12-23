@@ -17,6 +17,9 @@ HR.Music = {
   ],
   SCALE: [0, 2, 3, 5, 7, 8, 10],
 
+  level() { const v = Game.settings.musicVol; return (v == null ? 100 : v) / 100; },
+  setLevel() { const c = HR.Audio.ctx; if (this.out && c) { this.out.gain.cancelScheduledValues(c.currentTime); this.out.gain.setValueAtTime(0.32 * this.level(), c.currentTime); } },
+
   enabled() { return Game.settings.music !== false && Game.settings.sound !== false; },
 
   // jedes Bild: Musik an, wenn gerade kein Spiel läuft
@@ -35,7 +38,7 @@ HR.Music = {
     if (this.out) { try { this.out.disconnect(); } catch (_) { } }
     this.out = c.createGain();
     this.out.gain.setValueAtTime(0, c.currentTime);
-    this.out.gain.linearRampToValueAtTime(0.32, c.currentTime + 2);
+    this.out.gain.linearRampToValueAtTime(0.32 * this.level(), c.currentTime + 2);
     this.out.connect(A.master);
     this.t = c.currentTime + 0.1;
     clearInterval(this.timer);

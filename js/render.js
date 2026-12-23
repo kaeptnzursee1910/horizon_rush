@@ -126,7 +126,7 @@ HR.Render = {
           const sx = seg.X1 + (seg.X2 - seg.X1) * pct + c.x * w_, sy = seg.Y1 + (seg.Y2 - seg.Y1) * pct;
           const box = this.sprite(g, c.frames[c.lean + ',' + (c.braking ? 1 : 0)], HR.CAR_W, sc * k, sx, sy, seg.clip);
           if (box && R && R.decorate && box.y + box.h <= seg.clip) R.decorate(g, race, c, box);
-          if (box && c.human && (game.online || game.party) && i < dd * 0.5 && box.y + box.h <= seg.clip) this.tag(g, c.name, sx, box.y - 3, U.clamp(box.w / 7, 10, 18));
+          if (box && c.human && (game.online || game.party) && i < dd * 0.5 && box.y + box.h <= seg.clip) this.tag(g, HR.Party.tagName(c), sx, box.y - 3, U.clamp(box.w / 7, 10, 18));
         }
       }
     }

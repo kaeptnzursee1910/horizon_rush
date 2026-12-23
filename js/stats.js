@@ -19,13 +19,15 @@ HR.Stats = {
     d.seen.push(P.pid); if (d.seen.length > 50) d.seen.shift();
     d.parties++;
     const st = HR.Party.standings();
+    let winners = null;
+    if (P.teams) { const t = HR.Party.teamScores(); winners = t[0].pts === t[1].pts ? -1 : t[0].pts > t[1].pts ? 0 : 1; }
     st.forEach((p, i) => {
       if (p.ai && !p.away) return;
       const k = p.name.toLowerCase();
       const e = d.players[k] || (d.players[k] = { name: p.name, parties: 0, wins: 0, podium: 0, rounds: 0, roundWins: 0, points: 0, best: 0 });
       e.name = p.name;
       e.parties++;
-      if (i === 0) e.wins++;
+      if (winners == null ? i === 0 : winners === (p.team | 0)) e.wins++;
       if (i < 3) e.podium++;
       const pts = P.scores[p.id] || 0;
       e.points += pts; e.best = Math.max(e.best, pts);

@@ -67,12 +67,13 @@ HR.Net = {
     return id ? new Peer(id, opts) : new Peer(opts);
   },
 
-  host(cb, prefix) {
+  // fixed: fester Code (Gastgeber-Wechsel übernimmt die Party unter „1234-g1“)
+  host(cb, prefix, fixed) {
     this.close();
     this.prefix = prefix || this.PREFIX;
     this.isHost = true; this.myId = 0; this.nextId = 1;
     const tryCode = (attempt) => {
-      const code = String(Math.floor(1000 + Math.random() * 9000));
+      const code = fixed || String(Math.floor(1000 + Math.random() * 9000));
       const p = this.makePeer(this.prefix + code);
       let opened = false;
       // PeerJS meldet "open" nach jeder Neuanmeldung beim Vermittlungsserver erneut. Nur das erste Mal zählt,
@@ -84,7 +85,7 @@ HR.Net = {
         cb(null, code);
       });
       p.on('error', e => {
-        if (!opened && e.type === 'unavailable-id' && attempt < 5) { p.destroy(); tryCode(attempt + 1); return; }
+        if (!opened && !fixed && e.type === 'unavailable-id' && attempt < 5) { p.destroy(); tryCode(attempt + 1); return; }
         if (!opened) { HR.NetLog.error('', 'Eröffnen fehlgeschlagen: ' + ((e && e.type) || '') + ' ' + ((e && e.message) || '')); cb(this.errText(e)); }
         else if (e.type !== 'peer-unavailable') { console.warn('Netz', e); if (this.peer === p && !(this._dcAt && e.type === 'network' && this._dcLogged)) { if (this._dcAt) this._dcLogged = true; HR.NetLog.warn('', 'Fehler beim Vermittlungsserver: ' + ((e && e.type) || '') + ' ' + ((e && e.message) || '')); } }
       });
@@ -136,9 +137,9 @@ HR.Net = {
     this.isHost = false;
     const p = this.makePeer();
     let done = false;
-    const fail = msg => { if (done) return; done = true; HR.NetLog.error('', 'Beitreten fehlgeschlagen: ' + msg); cb(msg); this.close(); };
+    const fail = (msg, type) => { if (done) return; done = true; HR.NetLog.error('', 'Beitreten fehlgeschlagen: ' + msg); this.close(); cb(msg, undefined, type); };
     HR.NetLog.start((this.prefix === this.PREFIX ? 'Online-Rennen ' : 'Party ') + code + ' beitreten (dieses Gerät ist Gast)' + (attempt ? ', 2. Versuch' : ''));
-    const timer = setTimeout(() => fail('Keine Verbindung zum Gastgeber. Bitte den Code prüfen und es erneut versuchen.'), 20000);
+    const timer = setTimeout(() => fail('Keine Verbindung zum Gastgeber. Bitte den Code prüfen und es erneut versuchen.', 'timeout'), 20000);
     p.on('open', () => {
       this.peer = p;
       HR.NetLog.info('', 'Beim Vermittlungsserver angemeldet, verbinde mit dem Gastgeber …');
@@ -160,7 +161,7 @@ HR.Net = {
       clearTimeout(timer);
       // Code noch nicht gefunden: kurz warten und es noch einmal versuchen (der Gastgeber meldet sich evtl. gerade neu an)
       if (!done && e.type === 'peer-unavailable' && attempt < 1) { done = true; this.close(); setTimeout(() => this.join(code, cb, prefix, attempt + 1), 2000); return; }
-      if (!done) { HR.NetLog.warn('', 'Fehler: ' + ((e && e.type) || '?') + ' ' + ((e && e.message) || '')); fail(this.errText(e)); }
+      if (!done) { HR.NetLog.warn('', 'Fehler: ' + ((e && e.type) || '?') + ' ' + ((e && e.message) || '')); fail(this.errText(e), e && e.type); }
       // Nach dem Beitritt läuft das Spiel direkt zwischen den Geräten. Ein Abbruch zum Vermittlungsserver
       // (Fehler "network") ist dann kein Grund, die Party zu verlassen: früher flogen dadurch alle Gäste raus,
       // obwohl ihre Verbindung zum Gastgeber noch stand. Echte Abbrüche melden "close" oder der Netzwerkstatus.

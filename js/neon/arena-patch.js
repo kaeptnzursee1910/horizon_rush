@@ -50,7 +50,8 @@ HR.ArenaGame.prototype.hud = function (g, W, H) {
       g.font = `${mine ? 700 : 500} ${fs}px ${HR.FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle';
       g.fillStyle = mine ? Y : ST.TEXT;
       let nm = this.name(p.id); if (nm.length > 12) nm = nm.slice(0, 11) + '…';
-      g.fillText(nm.toUpperCase(), x0 + 10 + fs * 1.5, cy + 1);
+      const lk = this.looks[p.id] || {};
+      g.fillText((lk.team != null ? HR.Extras.TEAMS[lk.team] + ' · ' : '') + nm.toUpperCase() + ' ' + HR.Extras.emoteOf(p.id), x0 + 10 + fs * 1.5, cy + 1);
       g.textAlign = 'right'; g.font = `700 ${fs}px ${HR.FONT}`; g.fillStyle = out ? ST.RED : U.rgb(c);
       g.fillText(out ? 'RAUS' : String(st).toUpperCase(), x0 + w + 2, cy + 1);
       g.globalAlpha = 1;
