@@ -7,7 +7,7 @@ HR.AR.define({
   goal: 'Nicht unten aus dem Bild fallen. Wer als Letzter übrig ist, gewinnt.',
   touch: 'Steuerkreuz ◀ ▶ bewegen, rechts SCHUBS', keys: '← → bewegen, Leertaste schubsen',
   btns: [['act', 'SCHUBS']],
-  duration: 120, ROW: 95, wrap: { x: 1600 },
+  duration: 120, ROW: 95, wrap: { x: 1600 }, botReact: 0.5, botLapse: 'hold',
 
   init(players, rnd) {
     const n = players.length;
@@ -37,6 +37,17 @@ HR.AR.define({
     return row;
   },
 
+  // wer oben aus dem Bild ist, bekommt am oberen Rand einen Pfeil in seiner Farbe
+  marks(g, S, G) {
+    for (const p of S.p) {
+      if (p.gone || !p.al) continue;
+      const y = 1000 - (p.h - S.cb) - 24;
+      if (y > -10) continue;
+      g.beginPath(); g.moveTo(p.x, 8); g.lineTo(p.x - 22, 42); g.lineTo(p.x + 22, 42); g.closePath();
+      g.fillStyle = G.rgb(p); g.fill(); g.lineWidth = 5; g.strokeStyle = HR.ST.INK || '#222'; g.stroke();
+    }
+  },
+
   cx(c, t) { return c.k === 'm' ? c.x + Math.sin(t * c.sp + c.ph) * c.amp : c.x; },
 
   step(S, inp, dt, G) {
@@ -60,7 +71,7 @@ HR.AR.define({
             const dx = Math.abs(((p.x - this.cx(c, S.time)) % 1600 + 2400) % 1600 - 800);
             if (dx < c.w / 2 + 12 || c.k === 'g') {
               if (c.k === 'g' && S.time > 8) continue; // der Boden verschwindet nach einer Weile
-              p.h = top; p.vh = c.k === 's' ? 1650 : 1000;
+              p.h = top; p.vh = c.k === 's' ? 1650 : 1000; p.lh = top;
               if (c.k === 's') G.sfx('go', p.id);
               break;
             }
@@ -83,9 +94,10 @@ HR.AR.define({
     }
     // Kamera
     if (S.time > 4) S.cb += (35 + S.time * 2.3) * dt;
-    let top = 0; for (const p of S.p) if (p.al && p.h > top) top = p.h;
-    // dem Höchsten folgen, aber höchstens mit 480 px/s, damit eine Sprungfeder die anderen nicht sofort aus dem Bild wirft
-    if (top - 860 > S.cb) S.cb = Math.min(top - 860, S.cb + 480 * dt);
+    // dem Höchsten folgen, nach der Höhe seiner letzten Landung (nicht der Sprungspitze) und höchstens mit 220 px/s:
+    // so wirft eine Sprungfeder die anderen nicht sofort aus dem Bild, sie haben ein paar Sekunden zum Aufholen
+    let top = 0; for (const p of S.p) if (p.al && (p.lh || 0) > top) top = p.lh;
+    if (top - 860 > S.cb) S.cb = Math.min(top - 860, S.cb + 220 * dt);
     for (const p of S.p) if (p.al && p.h < S.cb - 60) { p.al = 0; p.dt = S.time; G.sfx('crash'); }
   },
 
@@ -149,6 +161,7 @@ HR.AR.define({
         G.fig(g, p, xx, y, 24, { look: [p.f, p.vh > 0 ? -0.6 : 0.4], squash: p.vh > 0 ? -0.08 : 0.04, noShadow: true });
       }
     }
+    this.marks(g, S, G);
     // Gefahrenzone unten
     const gz = g.createLinearGradient(0, 930, 0, 1000); gz.addColorStop(0, 'rgba(255,77,94,0)'); gz.addColorStop(1, 'rgba(255,77,94,.55)');
     g.fillStyle = gz; g.fillRect(0, 930, 1600, 70);

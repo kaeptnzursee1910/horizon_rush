@@ -94,6 +94,13 @@ HR.PartyRace = class {
     if (this.rules.drop) this.rules.drop(this.race, c);
   }
 
+  // Verbindung eines Mitspielers weg: der Gastgeber fährt sein Auto als Computer weiter
+  takeover(id, pl) {
+    const c = this.carOf(id); if (!this.host || !c || c.pid != null) return;
+    c.human = false; c.remote = false; c.skill = (pl && pl.skill) || 0.9; c.aiTimer = 0; c.aiLane = U.clamp(c.x, -0.6, 0.6);
+    this.race.humans = this.race.humans.filter(h => h !== c);
+  }
+
   stop() { this.race = null; Game.race = null; }
 };
 

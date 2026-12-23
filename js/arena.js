@@ -214,6 +214,14 @@ HR.ArenaGame = class {
     if (p) { p.gone = 1; if (this.def.kill) this.def.kill(this.S, p, this); }
   }
 
+  // Verbindung eines Mitspielers weg: ein Computer spielt seine Figur weiter (nur beim Gastgeber)
+  takeover(id, pl) {
+    if (!this.host || this.bots[id]) return;
+    this.ai.push(id);
+    this.bots[id] = HR.ArenaGame.botMind({ id, skill: pl && pl.skill }, this.ctx.seed);
+    this.inputs[id] = 0;
+  }
+
   // ---------- Zeichnen ----------
   render(g, W, H, dpr) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);

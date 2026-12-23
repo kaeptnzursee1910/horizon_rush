@@ -108,6 +108,7 @@ Object.assign(HR.GAMES["B6"], {
         G.fig(g, p, xx, y, 24, { look: [p.f, p.vh > 0 ? -0.6 : 0.4], squash: p.vh > 0 ? -0.08 : 0.04, noShadow: true });
       }
     }
+    this.marks(g, S, G);
     // Gefahrenzone unten
     const gz = g.createLinearGradient(0, 920, 0, 1000); gz.addColorStop(0, 'rgba(255,51,85,0)'); gz.addColorStop(1, 'rgba(255,51,85,.4)');
     g.fillStyle = gz; g.fillRect(0, 920, 1600, 80);
