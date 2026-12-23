@@ -57,10 +57,12 @@
     draw(g, S, G) {
       G.world(g);
       const E = this.EDGE, road = this.ROADS[S.road], list = S.p, n = list.length, h = Math.min(105, 760 / n), top = 510 - n * h / 2;
-      g.fillStyle = '#2a78b8'; g.fillRect(E, 60, 190, 900);
-      g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 4; for (let y = 110; y < 940; y += 90) { g.beginPath(); g.moveTo(E + 40 + Math.sin(S.time * 2 + y) * 12, y); g.lineTo(E + 130 + Math.sin(S.time * 2 + y) * 12, y); g.stroke(); }
-      g.fillStyle = road[2]; g.fillRect(30, top - 20, E - 30, n * h + 40);
-      for (let y = top - 20, k = 0; y < top + n * h + 20; y += 30, k++) { g.fillStyle = k % 2 ? '#f0f0f0' : '#cd2d2d'; g.fillRect(E - 14, y, 14, Math.min(30, top + n * h + 20 - y)); }
+      const neon = HR.THEME === 'neon';
+      g.fillStyle = neon ? '#04203a' : '#2a78b8'; g.fillRect(E, 60, 190, 900);
+      g.strokeStyle = neon ? '#18e7ff' : 'rgba(255,255,255,.35)'; g.lineWidth = 4; for (let y = 110; y < 940; y += 90) { g.beginPath(); g.moveTo(E + 40 + Math.sin(S.time * 2 + y) * 12, y); g.lineTo(E + 130 + Math.sin(S.time * 2 + y) * 12, y); g.stroke(); }
+      g.fillStyle = neon ? '#141130' : road[2]; g.fillRect(30, top - 20, E - 30, n * h + 40);
+      if (neon) { g.strokeStyle = '#9b5cff'; g.lineWidth = 5; g.strokeRect(30, top - 20, E - 30, n * h + 40); }
+      for (let y = top - 20, k = 0; y < top + n * h + 20; y += 30, k++) { g.fillStyle = neon ? (k % 2 ? '#ffffff' : '#ff2bd6') : k % 2 ? '#f0f0f0' : '#cd2d2d'; g.fillRect(E - 14, y, 14, Math.min(30, top + n * h + 20 - y)); }
       g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 4; g.setLineDash([30, 24]); for (let i = 1; i < n; i++) { g.beginPath(); g.moveTo(40, top + i * h); g.lineTo(E - 30, top + i * h); g.stroke(); } g.setLineDash([]);
       list.forEach((p, i) => {
         if (p.gone) return;
@@ -197,12 +199,14 @@
     unpack(S, d) { S.time = d.t; S.rd = d.rd; S.ph = d.ph; S.m = d.m; S.duels = d.d.map(q => Object.assign({}, q)); d.p.forEach((q, i) => Object.assign(S.p[i], { sc: q.sc, hit: q.hit, pull: q.pull, gone: q.g })); },
     draw(g, S, G) {
       G.world(g);
-      g.fillStyle = '#b58a5a'; g.fillRect(40, 40, 1520, 920);
+      const neon = HR.THEME === 'neon';
+      g.fillStyle = neon ? '#0d0a1c' : '#b58a5a'; g.fillRect(40, 40, 1520, 920);
+      if (neon) HR.ST.frame(g, 40, 40, 1520, 920, '#ff9d2e', 5, 100);
       const n = S.duels.length, h = Math.min(190, 700 / n), top = 130;
       S.duels.forEach((d, k) => {
         const y = top + h * (k + 0.5), off = d.x * 190;
         g.strokeStyle = '#fff'; g.lineWidth = 6; g.setLineDash([14, 10]); for (const x of [800 - 190, 800 + 190]) { g.beginPath(); g.moveTo(x, y - h * 0.42); g.lineTo(x, y + h * 0.42); g.stroke(); } g.setLineDash([]);
-        g.strokeStyle = '#5a3a1a'; g.lineWidth = 9; g.beginPath(); g.moveTo(800 - 300 + off, y); g.lineTo(800 + 300 + off, y); g.stroke();
+        g.strokeStyle = neon ? '#ffe23d' : '#5a3a1a'; g.lineWidth = 9; g.beginPath(); g.moveTo(800 - 300 + off, y); g.lineTo(800 + 300 + off, y); g.stroke();
         box(g, 800 + off - 10, y - 24, 20, 48, 5, '#d8323c', '#1c1c22', 3);
         [d.a, d.b].forEach((i, side) => {
           const x = 800 + (side ? 360 : -360) + off, L = Math.min(120, h * 0.75);

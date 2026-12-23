@@ -48,7 +48,10 @@
       } else G.fig(g, p, x, y, L * 0.38, { look: [Math.cos(a), Math.sin(a)] });
       if (p.st > 0) { g.strokeStyle = '#ffe14d'; g.lineWidth = 5; g.beginPath(); g.arc(x, y, L * 0.55, G.S.time * 8, G.S.time * 8 + 4); g.stroke(); }
     },
-    ground(g, col) { HR.ST.floor(g, 60, 80, 1480, 860, col, col, 100); },
+    ground(g, col) {
+      HR.ST.floor(g, 60, 80, 1480, 860, col, col, 100);
+      if (HR.THEME === 'neon') HR.ST.frame(g, 60, 80, 1480, 860, HR.ST.CYAN, 5, 100);
+    },
     rank: (S, unit) => S.p.filter(p => !p.gone).map(p => ({ id: p.id, s: Math.round(p.sc), txt: Math.round(p.sc) + ' ' + unit })).sort((a, b) => b.s - a.s),
   };
   const circle = (g, x, y, r, fill, stroke, lw) => { g.beginPath(); g.arc(x, y, r, 0, TAU); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw || 4; g.stroke(); } };
@@ -140,9 +143,11 @@
     unpack(S, d) { S.time = d.t; S.pins = d.q.map(q => Object.assign({}, q)); Cars.unpack(S, d.p); },
     draw(g, S, G) {
       G.world(g);
-      g.fillStyle = '#d9a866'; g.fillRect(80, 90, 1440, 840);
-      g.strokeStyle = 'rgba(120,70,20,.35)'; g.lineWidth = 2; g.beginPath(); for (let x = 80; x <= 1520; x += 48) { g.moveTo(x, 90); g.lineTo(x, 930); } g.stroke();
-      g.strokeStyle = '#4a2c10'; g.lineWidth = 14; g.strokeRect(73, 83, 1454, 854);
+      const neon = HR.THEME === 'neon';   // Kegelbahn: Holz, im Neon-Stil dunkel mit Leuchtlinien
+      g.fillStyle = neon ? '#0d0a1c' : '#d9a866'; g.fillRect(80, 90, 1440, 840);
+      g.strokeStyle = neon ? 'rgba(255,157,46,.22)' : 'rgba(120,70,20,.35)'; g.lineWidth = 2; g.beginPath(); for (let x = 80; x <= 1520; x += 48) { g.moveTo(x, 90); g.lineTo(x, 930); } g.stroke();
+      if (neon) HR.ST.frame(g, 80, 90, 1440, 840, '#ff9d2e', 5);
+      else { g.strokeStyle = '#4a2c10'; g.lineWidth = 14; g.strokeRect(73, 83, 1454, 854); }
       for (const q of S.pins) {
         g.save(); g.translate(q.x, q.y); g.globalAlpha = q.h > 0.5 ? Math.max(0, (0.9 - q.h) / 0.4) : 1; if (q.h) g.rotate(q.h * 14);
         const col = q.g ? '#ffd23c' : '#fafafa';
@@ -214,9 +219,11 @@
     draw(g, S, G) {
       G.world(g);
       const R = this.RAD, n = S.p.length, half = this.goalHalf(n);
-      circle(g, 800, 510, R + 34, '#d8d8de'); circle(g, 800, 510, R, '#4f9e3c');
-      for (let r = R - 70; r > 0; r -= 140) circle(g, 800, 510, r, null, 'rgba(255,255,255,.08)', 70);
-      circle(g, 800, 510, 90, null, 'rgba(255,255,255,.6)', 5);
+      const neon = HR.THEME === 'neon';
+      circle(g, 800, 510, R + 34, neon ? '#1b1740' : '#d8d8de'); circle(g, 800, 510, R, neon ? '#08130f' : '#4f9e3c');
+      for (let r = R - 70; r > 0; r -= 140) circle(g, 800, 510, r, null, neon ? 'rgba(80,255,170,.07)' : 'rgba(255,255,255,.08)', 70);
+      circle(g, 800, 510, 90, null, neon ? '#3dffb0' : 'rgba(255,255,255,.6)', 5);
+      if (neon) circle(g, 800, 510, R, null, '#3dffb0', 5);
       S.p.forEach((p, i) => {
         if (p.gone) return;
         const a = this.goalAngle(i, n);

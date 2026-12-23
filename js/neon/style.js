@@ -97,6 +97,23 @@ const ST = HR.ST = {
   },
 
   shadow(g, x, y, rx, ry, a) { g.fillStyle = `rgba(0,0,0,${a == null ? 0.45 : a})`; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); },
+  // Sportwagen von oben als Leuchtumriss (Fahrtrichtung = ang)
+  car(g, x, y, ang, col, L, o) {
+    const c = typeof col === 'string' ? ST.parse(col) : col, W = L * 0.56, lw = Math.max(1.5, L * 0.045);
+    g.save(); g.translate(x, y); g.rotate(ang || 0);
+    if (o && o.dead) g.globalAlpha *= 0.4;
+    ST.shadow(g, -L * 0.04, W * 0.12, L * 0.56, W * 0.62, 0.45);
+    for (const sx of [-0.3, 0.3]) for (const sy of [-1, 1]) { ST.rrect(g, sx * L - L * 0.11, sy * W * 0.5 - W * 0.11, L * 0.22, W * 0.22, W * 0.07); g.fillStyle = '#05040c'; g.fill(); ST.thin(g, c, 1, 0.5); }
+    g.beginPath();
+    g.moveTo(-L * 0.5, -W * 0.42); g.lineTo(L * 0.22, -W * 0.45); g.lineTo(L * 0.5, -W * 0.22); g.lineTo(L * 0.5, W * 0.22); g.lineTo(L * 0.22, W * 0.45); g.lineTo(-L * 0.5, W * 0.42); g.closePath();
+    g.fillStyle = 'rgb(18,14,40)'; g.fill(); g.fillStyle = ST.rgb(c, 0.28); g.fill(); ST.glow(g, c, lw);
+    // Scheibe, Dach und Lichter
+    g.beginPath(); g.moveTo(L * 0.04, -W * 0.28); g.lineTo(L * 0.19, -W * 0.22); g.lineTo(L * 0.19, W * 0.22); g.lineTo(L * 0.04, W * 0.28); g.closePath(); g.fillStyle = 'rgba(150,240,255,.75)'; g.fill();
+    ST.rrect(g, -L * 0.24, -W * 0.27, L * 0.26, W * 0.54, W * 0.1); ST.thin(g, c, lw * 0.7, 0.8);
+    for (const sy of [-1, 1]) { g.fillStyle = '#fff'; g.fillRect(L * 0.43, sy * W * 0.2 - W * 0.06, L * 0.06, W * 0.12); g.fillStyle = '#ff3355'; g.fillRect(-L * 0.5, sy * W * 0.27 - W * 0.07, L * 0.05, W * 0.14); }
+    g.restore();
+  },
+
   // weicher Farbschein auf dem Boden
   pool(g, x, y, r, col, a) {
     if (!ST.fx || r < 2) return;
