@@ -9,7 +9,7 @@ const FILES = [
   './', 'index.html', 'style.css', 'style-neon.css', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-512.png',
   'fonts/chakra-petch-700.woff2', 'fonts/chakra-petch-500.woff2', 'fonts/barlow-500.woff2', 'fonts/barlow-600.woff2',
   'js/qrcode.js', 'js/core.js', 'js/audio.js', 'js/music.js', 'js/input.js', 'js/render.js', 'js/race.js', 'js/net.js', 'js/netlog.js',
-  'js/main.js', 'js/party.js', 'js/stats.js', 'js/katalog.js', 'js/extras.js', 'js/replay.js', 'js/partyrace.js', 'js/arena.js', 'js/style.js', 'js/showcase.js',
+  'js/main.js', 'js/party.js', 'js/stats.js', 'js/katalog.js', 'js/howto.js', 'js/extras.js', 'js/replay.js', 'js/partyrace.js', 'js/arena.js', 'js/style.js', 'js/showcase.js',
   'js/neon/style.js', 'js/neon/render.js', 'js/neon/core-patch.js', 'js/neon/partyrace-patch.js', 'js/neon/arena-patch.js', 'js/neon/games-patch.js',
   'js/games/lightcycle.js', 'js/games/tanks.js', 'js/games/sumo.js', 'js/games/minirace.js', 'js/games/clouds.js', 'js/games/tunnel.js',
   'js/games/pong.js', 'js/games/crossing.js', 'js/games/floor.js', 'js/games/laser.js', 'js/games/crates.js', 'js/games/crown.js',

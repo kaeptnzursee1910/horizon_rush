@@ -930,14 +930,16 @@ const PUI = HR.PUI = {
       ${Party.bonusRound() ? '<p class="bonus">✨ Bonusrunde: Hier gibt es doppelte Punkte!</p>' : ''}
       <canvas id="ppreview" class="preview" aria-label="Vorschau: ${def.name}"></canvas>
       <p class="gcode">${def.kind === 'race' ? 'Fahrspiel' : 'Arena-Spiel'}</p>
+      <canvas id="phowto" class="howto" role="img" aria-label="Steuerung: ${UI.esc(touch ? def.touch : def.keys)}"></canvas>
+      <p class="goal"><b>Ziel:</b> ${def.goal}</p>
+      <details class="more"><summary>Mehr lesen</summary>
       <p class="gdesc">${def.desc}</p>
-      <h3>Ziel</h3><p>${def.goal}</p>
-      <h3>Steuerung</h3>
-      <div class="ctrl"><div class="${touch ? 'cur' : ''}"><b>Touch</b><span>${def.touch}</span></div><div class="${touch ? '' : 'cur'}"><b>Tastatur</b><span>${def.keys}</span></div></div>
+      <div class="ctrl"><div class="${touch ? 'cur' : ''}"><b>Touch</b><span>${def.touch}</span></div><div class="${touch ? '' : 'cur'}"><b>Tastatur</b><span>${def.keys}</span></div></div></details>
       ${P.jokers && P.jokers[P.myId] === P.round ? '<p class="bonus">🃏 Dein Joker zählt: doppelte Punkte für dich in dieser Runde!</p>' : ''}
       <nav class="list row">${Party.canJoker(P.myId) && P.players.some(p => p.id === P.myId) ? '<button data-act="pjoker">🃏 Joker setzen (doppelte Punkte)</button>' : ''}<button class="hot" data-act="pready" ${P.ready.includes(P.myId) ? 'disabled' : 'autofocus'}>${P.ready.includes(P.myId) ? 'Warte auf die anderen …' : P.solo ? 'Los!' : 'Bereit!'}</button></nav>
       <p class="note" id="preadynote"></p></div>`;
     this.frame(def.name, P.practice ? 'Üben ohne Wertung' : `Runde ${P.round} von ${P.rounds}`, body);
+    const how = UI.el.querySelector('#phowto'); if (how) HR.HowTo.mount(how, def);
     this.refresh.intro();
   },
 
