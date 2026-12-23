@@ -26,6 +26,17 @@ HR.Extras = {
     g.restore();
   },
 
+  // Fahrspiele: wer einen Hut oder eine Brille trägt, schaut damit oben aus dem Auto
+  raceHead(g, c, box) {
+    const P = HR.Party.P; if (!P || !c.human || box.w < 30) return 0;
+    const p = HR.Party.player(+String(c.id).slice(1));
+    if (!p || !(p.hat || p.glasses)) return 0;
+    const r = box.w * 0.11, x = box.x + box.w / 2, y = box.y + box.h * 0.2 - r * 0.7;
+    HR.ST.char(g, x, y, r, HR.Party.color(p), { still: true, look: [0, 0.2] });
+    this.wear(g, x, y, r, p.hat | 0, p.glasses | 0);
+    return Math.max(0, box.y - y) + r * 1.6;
+  },
+
   // Hut und Brille über die Figur zeichnen (x, y, r wie bei HR.ST.char)
   wear(g, x, y, r, hat, gl) {
     g.save(); g.translate(x, y);

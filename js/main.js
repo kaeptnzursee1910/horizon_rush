@@ -207,6 +207,7 @@ const Game = HR.Game = {
     g.fillStyle = '#000'; g.fillRect(0, 0, this.W, this.H);
     if (!this.race || !this.views.length) return;
     for (const v of this.views) HR.Render.view(g, this, v);
+    if (this.party && !this.race.demo) HR.Replay.raceRecord(this, performance.now());
     if (!this.race.demo && this.race.state !== 'done' && !this.paused) HR.Render.touch(g);
   },
 

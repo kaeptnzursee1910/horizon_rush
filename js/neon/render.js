@@ -143,8 +143,9 @@ HR.Render = {
           const sc = seg.S1 + (seg.S2 - seg.S1) * pct, w_ = seg.W1 + (seg.W2 - seg.W1) * pct;
           const sx = seg.X1 + (seg.X2 - seg.X1) * pct + c.x * w_, sy = seg.Y1 + (seg.Y2 - seg.Y1) * pct;
           const box = this.sprite(g, c.frames[c.lean + ',' + (c.braking ? 1 : 0)], HR.CAR_W, sc * k, sx, sy, seg.clip);
+          const head = box && game.party && box.y + box.h <= seg.clip ? HR.Extras.raceHead(g, c, box) : 0;
           if (box && R && R.decorate && box.y + box.h <= seg.clip) R.decorate(g, race, c, box);
-          if (box && c.human && (game.online || game.party) && i < dd * 0.5 && box.y + box.h <= seg.clip) this.tag(g, c.name, sx, box.y - 3, U.clamp(box.w / 7, 10, 18));
+          if (box && c.human && (game.online || game.party) && i < dd * 0.5 && box.y + box.h <= seg.clip) this.tag(g, c.name, sx, box.y - 3 - head, U.clamp(box.w / 7, 10, 18));
         }
       }
     }
@@ -159,6 +160,7 @@ HR.Render = {
       }
       const yRoad = hy + sk * HR.CAMH;
       g.drawImage(img, half - dw / 2, yRoad - dh + bounce, dw, dh);
+      if (game.party) HR.Extras.raceHead(g, viewer, { x: half - dw / 2, y: yRoad - dh + bounce, w: dw, h: dh });
       if (R && R.decorate) R.decorate(g, race, viewer, { x: half - dw / 2, y: yRoad - dh + bounce, w: dw, h: dh, own: true });
       // Staub neben der Straße
       if (viewer.offroad && viewer.speed > 800) {

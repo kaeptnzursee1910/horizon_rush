@@ -36,7 +36,45 @@ HR.Replay = {
     if (frames.length > 20) this.clip = { def: G.def, ctx: { seed: G.ctx.seed, players: G.ctx.players, setup: G.ctx.setup }, frames: frames.map(f => f.s) };
   },
 
-  drop() { this.clip = null; this.rec = null; },
+  drop() { this.clip = null; this.rec = null; this.race = null; },
+
+  // --- Fahrspiele: statt des Spielzustands werden kleine Abbilder des Bildschirms gesammelt ---
+  RSTEP: 0.1, RLEN: 50, RW: 420,   // 50 Bilder = 5 Sekunden
+
+  raceRecord(game, now) {
+    const race = game.race, rules = race.rules || {};
+    if (race.state !== 'racing') return;
+    let R = this.race;
+    if (!R || R.of !== race) R = this.race = { of: race, buf: [], best: 0, score: 0, t: 0, after: -1, out: 0, who: null, shake: 0, hl: null };
+    if (now - R.t < this.RSTEP * 1000) return;
+    R.t = now;
+    // wo ist etwas los? Ausscheiden, Bombe oder Polizei wechselt, Rempler
+    let w = 0.05;
+    const outs = (rules.outs || []).length, who = rules.bomb != null ? rules.bomb : rules.cop;
+    if (outs > R.out) w += 6 * (outs - R.out);
+    if (who !== R.who) { if (R.who != null) w += 3; R.who = who; }
+    R.out = outs;
+    const me = race.cars.find(c => c.pid === 0), shake = me ? me.shake || 0 : 0;
+    if (shake > R.shake + 0.05) w += 2;
+    R.shake = shake;
+    // Bild verkleinert ablegen; ausgemusterte Bilder werden wiederverwendet
+    let cv = null;
+    if (R.buf.length >= this.RLEN) { const old = R.buf.shift(); R.score -= old.w; if (!R.hl || !R.hl.includes(old.cv)) cv = old.cv; }
+    cv = cv || document.createElement('canvas');
+    const src = game.canvas, h = Math.round(this.RW * src.height / src.width);
+    if (cv.width !== this.RW || cv.height !== h) { cv.width = this.RW; cv.height = h; }
+    cv.getContext('2d').drawImage(src, 0, 0, this.RW, h);
+    R.buf.push({ cv, w }); R.score += w;
+    if (R.score > R.best + 0.01) { R.best = R.score; R.after = 14; }
+    if (R.after >= 0 && R.after-- === 0) R.hl = R.buf.map(f => f.cv);
+  },
+
+  raceFinish() {
+    const R = this.race; if (!R) return;
+    this.race = null;
+    const images = R.after >= 0 || !R.hl ? R.buf.map(f => f.cv) : R.hl;
+    if (images.length > 15) this.clip = { images };
+  },
 
   // Ergebnisbildschirm: Wiederholung in #preplay zeigen (in Schleife, leicht verlangsamt)
   mount() {
@@ -44,6 +82,7 @@ HR.Replay = {
     if (!box || !c) return;
     box.innerHTML = '<h3>🎬 Highlight der Runde</h3><canvas class="preview" aria-label="Wiederholung"></canvas>';
     const cv = box.querySelector('canvas');
+    if (c.images) { this.mountImages(cv, c.images); return; }
     let a;
     try {
       a = new HR.ArenaGame(c.def, { host: false, me: -1, players: c.ctx.players, seed: c.ctx.seed, setup: c.ctx.setup });
@@ -63,6 +102,18 @@ HR.Replay = {
         try { c.def.unpack(a.S, JSON.parse(c.frames[k]), a); if (c.def.local) c.def.local(a.S, this.STEP, a); a.render(cv.getContext('2d'), w / dpr, h / dpr, dpr); }
         catch (e) { console.warn('Wiederholung', e); return; }
       }
+      requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+  },
+
+  mountImages(cv, images) {
+    const g = cv.getContext('2d'), t0 = performance.now();
+    cv.width = images[0].width; cv.height = images[0].height; cv.style.aspectRatio = cv.width + ' / ' + cv.height;
+    const draw = now => {
+      if (!cv.isConnected) return;
+      const i = Math.max(0, Math.floor((now - t0) / 1000 / (this.RSTEP * 1.3)) % (images.length + 12));
+      g.drawImage(images[Math.min(i, images.length - 1)], 0, 0, cv.width, cv.height);
       requestAnimationFrame(draw);
     };
     requestAnimationFrame(draw);

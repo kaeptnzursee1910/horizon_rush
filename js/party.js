@@ -711,6 +711,7 @@ const Party = HR.Party = {
   },
 
   stopGame() {
+    HR.Replay.raceFinish();
     if (this.ctl) { try { this.ctl.stop(); } catch (e) { console.warn(e); } }
     this.ctl = null; this.arena = null;
     HR.Input.actKeys = false;
