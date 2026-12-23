@@ -32,7 +32,7 @@ const Party = HR.Party = {
 
   // ---------- Eröffnen und beitreten ----------
   hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36); },
-  look() { const s = Game.settings; return { hat: s.hat | 0, glasses: s.glasses | 0 }; },
+  look() { const s = Game.settings; return { hat: s.hat | 0, glasses: s.glasses | 0, deco: s.deco | 0 }; },
 
   // Verbindungsweg der Mitspieler ermitteln und in der Spielerliste anzeigen
   watchVia() {
@@ -412,7 +412,7 @@ const Party = HR.Party = {
 
   newPlayer(m, from, name, color) {
     return { id: from, name, color, car: U.clamp(m.car | 0, 0, 3), kh: m.key ? this.hash(String(m.key)) : null,
-      hat: U.clamp(m.hat | 0, 0, HR.Extras.HATS.length - 1), glasses: U.clamp(m.glasses | 0, 0, HR.Extras.GLASSES.length - 1) };
+      hat: U.clamp(m.hat | 0, 0, HR.Extras.HATS.length - 1), glasses: U.clamp(m.glasses | 0, 0, HR.Extras.GLASSES.length - 1), deco: U.clamp(m.deco | 0, 0, HR.Extras.DECOS.length - 1) };
   },
 
   // Später einsteigen: neue Mitspieler übernehmen den Platz (und die Punkte) eines Computergegners
@@ -476,6 +476,7 @@ const Party = HR.Party = {
   setLook(id, look) {
     const p = this.player(id); if (!p) return;
     p.hat = U.clamp(look.hat | 0, 0, HR.Extras.HATS.length - 1); p.glasses = U.clamp(look.glasses | 0, 0, HR.Extras.GLASSES.length - 1);
+    p.deco = U.clamp(look.deco | 0, 0, HR.Extras.DECOS.length - 1);
     this.changed();
   },
   sendEmote(i) {
@@ -677,7 +678,7 @@ const Party = HR.Party = {
     const P = this.P; if (!P.host || P.phase !== 'intro') return;
     const def = HR.GAMES[P.current];
     const seed = Math.floor(Math.random() * 2 ** 31);
-    const players = P.players.map(p => ({ id: p.id, name: p.name, color: p.color, car: p.car, ai: p.ai, skill: p.skill, hat: p.hat, glasses: p.glasses, team: P.teams ? p.team | 0 : null }));
+    const players = P.players.map(p => ({ id: p.id, name: p.name, color: p.color, car: p.car, ai: p.ai, skill: p.skill, hat: p.hat, glasses: p.glasses, deco: p.deco, team: P.teams ? p.team | 0 : null }));
     const setup = def.setup ? def.setup(players, seed) : null;
     P.phase = 'play';
     this.broadcastState();
@@ -899,7 +900,7 @@ const PUI = HR.PUI = {
         <button class="${P.boost ? 'on' : ''}" data-act="pflag" data-arg="boost:1" ${dis}>An</button></div></div>
       ${P.boost ? '<p class="note">Ab der zweiten Hälfte hilft die Party dem Letzten: ein zweiter Joker, oder er wählt das nächste Spiel.</p>' : ''}
       ${P.teams ? '<p class="note">Die Punkte zählen fürs Team. In der Spielerliste kannst du dein Team wechseln. In den Spielen kann man auch Teamkollegen treffen. Team A hat einen weißen Ring, Team B einen schwarzen.</p>' : ''}
-      <p class="note"><button class="link" data-act="look" data-arg="party">Meine Figur: Hut und Brille</button></p>
+      <p class="note"><button class="link" data-act="look" data-arg="party">Meine Figur: Hut, Brille, Lackierung</button></p>
       <p class="note">${P.pick === 'random' ? `Jede Runde kommt ein zufälliges Spiel aus ${n} Minispielen.` : `Vor jeder Runde wählt ${host ? 'du' : UI.esc(Party.hostName())} das Spiel aus.`}</p>
       <details class="gamelist"${wasOpen ? ' open' : ''}><summary>${n} Minispiele ansehen</summary><div class="games">${games}</div></details>
       ${P.solo ? `<p class="note">Lieber ein normales Rennen? <button class="link" data-act="soloRace">Freies Rennen fahren</button></p>`
@@ -1065,6 +1066,7 @@ Object.assign(UI.acts, {
   look(from) { UI.look(from === 'party' ? () => { Party.screen = null; Party.show(); } : () => UI.settings()); },
   hat(d) { UI.lookStep('hat', +d); },
   glasses(d) { UI.lookStep('glasses', +d); },
+  deco(d) { UI.lookStep('deco', +d); },
   ptoggle(c) { Party.set('toggle', c); },
   pall(v) { Party.set('all', v === '1'); },
   pstart() { Party.start(); },
@@ -1119,21 +1121,32 @@ UI.practice = function () {
   const b = this.el.querySelector('.gcard'); if (b) b.focus({ preventScroll: true });
 };
 
-// Figur gestalten: Hut und Brille
+// Figur gestalten: Hut, Brille, Lackierung
 UI.look = function (back) {
   this._lookBack = back;
-  const s = Game.settings, E = HR.Extras;
+  const s = Game.settings, E = HR.Extras, me = HR.Stats.me(), locked = [];
+  for (const kind in E.UNLOCK) for (const i in E.UNLOCK[kind]) if (!E.unlocked(kind, i, me)) {
+    const [k, n] = E.UNLOCK[kind][i];
+    locked.push(`<li>${E.names(kind)[i]}: ${E.need(kind, i)} (${Math.min(me[k], n)}/${n})</li>`);
+  }
   const row = (key, names) => `<div class="lookrow"><button class="arrow small" data-act="${key}" data-arg="-1" aria-label="vorheriges">◄</button><b>${names[s[key] | 0]}</b><button class="arrow small" data-act="${key}" data-arg="1" aria-label="nächstes">►</button></div>`;
   this.show(`<div class="panel narrow"><header><button class="backbtn" data-act="back">‹ Zurück</button><h2>Meine Figur</h2></header>
-    <canvas id="lookcv" width="320" height="360"></canvas>${row('hat', E.HATS)}${row('glasses', E.GLASSES)}
+    <canvas id="lookcv" width="320" height="360"></canvas>${row('hat', E.HATS)}${row('glasses', E.GLASSES)}${row('deco', E.DECOS)}
+    ${locked.length ? `<details class="locks"><summary>🔒 Noch ${locked.length} freizuschalten</summary><ul>${locked.join('')}</ul></details>` : '<p class="note">🔓 Alles freigeschaltet.</p>'}
     <p class="note">Emotes schickst du in einer Party über den Knopf 😀 oder mit den Tasten 1 bis 6.</p></div>`, () => { const b = this._lookBack; this._lookBack = null; b ? b() : this.main(); });
-  const g = this.el.querySelector('#lookcv').getContext('2d'), me = Party.P && Party.player(Party.me()), col = me ? Party.color(me) : HR.PARTY_COLORS[0];
-  HR.ST.char(g, 160, 230, 105, col, { still: true, look: [0, 0.2] });
-  E.wear(g, 160, 230, 105, s.hat | 0, s.glasses | 0);
+  const g = this.el.querySelector('#lookcv').getContext('2d'), mine = Party.P && Party.player(Party.me()), col = mine ? Party.color(mine) : HR.PARTY_COLORS[0];
+  HR.ST.char(g, 160, 185, 90, col, { still: true, look: [0, 0.2] });
+  E.wear(g, 160, 185, 90, s.hat | 0, s.glasses | 0);
+  if (HR.ST.car) {
+    HR.ST.car(g, 160, 320, 0, col, 130);
+    if (s.deco) E.deco(g, 160, 320, 0, 130, s.deco | 0);
+  }
 };
 UI.lookStep = function (key, d) {
-  const s = Game.settings, n = (key === 'hat' ? HR.Extras.HATS : HR.Extras.GLASSES).length;
-  s[key] = ((s[key] | 0) + d + n) % n; Game.save();
+  const s = Game.settings, E = HR.Extras, n = E.names(key).length;
+  let i = s[key] | 0;
+  do { i = (i + d + n) % n; } while (!E.unlocked(key, i));   // Gesperrtes wird übersprungen
+  s[key] = i; Game.save();
   const P = Party.P;
   if (P) { if (P.host) Party.setLook(0, s); else HR.Net.send(Object.assign({ t: 'plook' }, Party.look())); }
   const back = this._lookBack;

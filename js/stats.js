@@ -11,11 +11,21 @@ HR.Stats = {
   },
   save(d) { try { localStorage.setItem(this.STORE, JSON.stringify(d)); } catch (_) { } },
 
+  // eigener Fortschritt für die Freischaltungen (bleibt beim Leeren der Bestenliste erhalten)
+  me() {
+    const d = this.load();
+    if (d.me) return d.me;
+    const e = d.players[String(typeof Game !== 'undefined' && Game.settings.name || '').toLowerCase()];
+    return e ? { parties: e.parties, wins: e.wins, roundWins: e.roundWins } : { parties: 0, wins: 0, roundWins: 0 };
+  },
+  newly: null,   // {pid, list}: in der letzten Party freigeschaltet
+
   // fertige Party eintragen (einmal pro Party, auch wenn die Siegerehrung neu gezeichnet wird)
   record(P) {
     if (!P || !P.pid || !P.hist || !P.hist.length) return;
     const d = this.load();
     if (d.seen.includes(P.pid)) return;
+    const me = Object.assign({}, this.me()), before = HR.Extras.allUnlocked(me);
     d.seen.push(P.pid); if (d.seen.length > 50) d.seen.shift();
     d.parties++;
     const st = HR.Party.standings();
@@ -33,7 +43,14 @@ HR.Stats = {
       e.points += pts; e.best = Math.max(e.best, pts);
       for (const h of P.hist) { const r = h.rows.find(x => x.id === p.id); if (r) { e.rounds++; if (r.place === 1) e.roundWins++; } }
       e.last = Date.now();
+      if (p.id === P.myId) {
+        me.parties++;
+        if (winners == null ? i === 0 : winners === (p.team | 0)) me.wins++;
+        for (const h of P.hist) { const r = h.rows.find(x => x.id === p.id); if (r && r.place === 1) me.roundWins++; }
+      }
     });
+    d.me = me;
+    this.newly = { pid: P.pid, list: HR.Extras.allUnlocked(me).filter(x => !before.includes(x)) };
     this.save(d);
   },
 
@@ -81,9 +98,10 @@ HR.Stats = {
   },
 
   awardsHtml(P) {
-    const a = this.awards(P);
-    if (!a.length) return '';
-    return `<h3>Auszeichnungen</h3><div class="awards">${a.map(x => `<div class="award"><span class="aicon">${x.icon}</span><b>${UI.esc(x.title)}</b><span class="awho">${UI.esc(x.who)}</span><small>${UI.esc(x.txt)}</small></div>`).join('')}</div>`;
+    const a = this.awards(P), n = this.newly && this.newly.pid === P.pid ? this.newly.list : [];
+    const unlocked = n.length ? `<p class="bonus">🔓 Neu freigeschaltet: ${n.map(x => UI.esc(x)).join(', ')}. Zu finden unter „Meine Figur“.</p>` : '';
+    if (!a.length) return unlocked;
+    return unlocked + `<h3>Auszeichnungen</h3><div class="awards">${a.map(x => `<div class="award"><span class="aicon">${x.icon}</span><b>${UI.esc(x.title)}</b><span class="awho">${UI.esc(x.who)}</span><small>${UI.esc(x.txt)}</small></div>`).join('')}</div>`;
   },
 
   rows() {
@@ -109,7 +127,7 @@ Object.assign(UI.acts, {
   stats() { UI.stats(); },
   stclear(_, b) {
     if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Wirklich leeren?'; setTimeout(() => { if (b.isConnected) { b.classList.remove('armed'); b.textContent = 'Bestenliste leeren'; } }, 3000); return; }
-    HR.Stats.save({ players: {}, parties: 0, seen: [] }); UI.stats(UI._stBack);
+    HR.Stats.save({ players: {}, parties: 0, seen: [], me: HR.Stats.me() }); UI.stats(UI._stBack);
   },
   pstats() { UI.stats(() => { Party.screen = null; Party.show(); }); },
 });

@@ -8,7 +8,7 @@ const Game = HR.Game = {
   diff: 1,
 
   // ---------- Einstellungen und Bestzeiten ----------
-  settings: { diff: 1, sound: true, music: true, vol: 100, musicVol: 100, patterns: false, lefty: false, hat: 0, glasses: 0, fx: true, split: 'auto', name: '', car: 0, paint: 0, laps: 3 },
+  settings: { diff: 1, sound: true, music: true, vol: 100, musicVol: 100, patterns: false, lefty: false, hat: 0, glasses: 0, deco: 0, fx: true, split: 'auto', name: '', car: 0, paint: 0, laps: 3 },
   records: { lap: {}, race: {} },
   load() {
     try { Object.assign(this.settings, JSON.parse(localStorage.getItem('hr_settings') || '{}')); } catch (_) { }
@@ -686,7 +686,7 @@ const UI = HR.UI = {
         ${this.slider('musicVol', 'Musik-Lautstärke', s.musicVol)}
         <button data-act="patterns">Muster bei Farbschwäche: <b>${s.patterns ? 'an' : 'aus'}</b></button>
         <button data-act="lefty">Linkshänder-Steuerung: <b>${s.lefty ? 'an' : 'aus'}</b></button>
-        <button data-act="look">Meine Figur: Hut und Brille</button>
+        <button data-act="look">Meine Figur: Hut, Brille, Lackierung</button>
         <button data-act="cycleDiff">Computergegner: <b>${HR.DIFFS[Game.diff][0]}</b></button>
         <button data-act="theme">Grafikstil: <b>${HR.THEMES[HR.THEME]}</b></button>
         ${HR.THEME === 'neon' ? `<button data-act="fx">Leuchteffekte: <b>${s.fx !== false ? 'an' : 'aus (schneller)'}</b></button>` : ''}

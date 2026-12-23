@@ -315,3 +315,6 @@ small.via .meh { color: #ffd35a; }
 .howto { display: block; width: 100%; max-width: 460px; aspect-ratio: 46 / 17; margin: 4px auto 8px; }
 .intro p.goal { font-size: 17px; text-align: center; margin: 0 0 6px; }
 .intro .more summary { cursor: pointer; font-weight: bold; color: var(--dim); padding: 4px 0; }
+
+.locks summary { cursor: pointer; font-weight: bold; padding: 4px 0; }
+.locks ul { margin: 4px 0 8px; padding-left: 20px; line-height: 1.6; }
