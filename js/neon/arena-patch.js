@@ -5,11 +5,7 @@
 HR.ArenaGame.prototype.render = function (g, W, H, dpr) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     HR.ST.backdrop(g, W, H, this.def.bgTop, this.def.bgBot);
-    // mit Touch-Tasten bleibt unten ein Streifen für die Tasten frei
-    const band = HR.Input.touchMode && !this.show ? Math.min(H * 0.24, 150 * U.clamp(Math.min(W / 900, H / 560), 0.6, 1.15)) : 0;
-    const avH = H - band;
-    const sc = Math.min(W / this.W, avH / this.H);
-    this.view = { sc, ox: (W - this.W * sc) / 2, oy: (avH - this.H * sc) / 2, W, H };
+    this.place(W, H);
     g.save();
     this.def.draw(g, this.S, this, W, H);
     g.restore();
@@ -35,26 +31,17 @@ HR.ArenaGame.prototype.label = function (g, txt, x, y, size, color) { HR.ST.text
 HR.ArenaGame.prototype.hud = function (g, W, H) {
     const ST = HR.ST, S = this.S, sc = U.clamp(Math.min(W / 1000, H / 640), 0.62, 1.3);
     const Y = ST.YELLOW;
-    // Spielerliste oben links: gefaste Leiste mit Token-Symbol, Name und Wert
-    const rows = S.p.filter(p => !p.gone);
-    const fs = Math.round(13 * sc), lh = fs * 1.6, w = 196 * sc, x0 = 8, y0 = 8;
-    ST.rrect(g, x0, y0, w + 10, rows.length * lh + 12, 12 * sc);
-    g.fillStyle = 'rgba(12,10,28,.82)'; g.fill(); ST.glow(g, [58, 52, 102], 1.5);
-    rows.forEach((p, i) => {
-      const y = y0 + 6 + i * lh, cy = y + lh / 2, st = this.def.status ? this.def.status(S, p, this) : '';
-      const out = this.def.isOut ? this.def.isOut(S, p) : false, c = this.color(p), mine = p.id === this.me;
-      g.globalAlpha = out ? 0.45 : 1;
-      if (mine) { ST.rrect(g, x0 + 4, y + 1, w + 2, lh - 2, 6 * sc); g.fillStyle = ST.rgb(c, 0.14); g.fill(); ST.thin(g, c, 1.2, 0.7); }
-      ST.oct(g, x0 + 8 + fs * 0.6, cy, fs * 0.62); g.fillStyle = ST.BODY; g.fill(); ST.glow(g, c, 1.5);
-      ST.symbol(g, ST.symFor(c), x0 + 8 + fs * 0.6, cy, fs * 0.36, c);
-      g.font = `${mine ? 700 : 500} ${fs}px ${HR.FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle';
-      g.fillStyle = mine ? Y : ST.TEXT;
-      let nm = this.name(p.id); if (nm.length > 12) nm = nm.slice(0, 11) + '…';
-      const lk = this.looks[p.id] || {};
-      g.fillText((lk.team != null ? HR.Extras.TEAMS[lk.team] + ' · ' : '') + nm.toUpperCase() + ' ' + HR.Extras.emoteOf(p.id), x0 + 10 + fs * 1.5, cy + 1);
-      g.textAlign = 'right'; g.font = `700 ${fs}px ${HR.FONT}`; g.fillStyle = out ? ST.RED : U.rgb(c);
-      g.fillText(out ? 'RAUS' : String(st).toUpperCase(), x0 + w + 2, cy + 1);
-      g.globalAlpha = 1;
+    this.chips(g, W, H, (chip, d) => {
+      const { x, y, w, h, fs } = chip, cy = y + h / 2, c = this.color(d.p);
+      ST.rrect(g, x, y, w, h, 6 * sc); g.fillStyle = 'rgba(12,10,28,.85)'; g.fill(); ST.thin(g, d.mine ? c : [58, 52, 102], d.mine ? 1.8 : 1.2, 0.9);
+      ST.oct(g, x + fs * 0.75, cy, fs * 0.55); g.fillStyle = ST.BODY; g.fill(); ST.glow(g, c, 1.5);
+      ST.symbol(g, ST.symFor(c), x + fs * 0.75, cy, fs * 0.32, c);
+      g.font = `700 ${fs}px ${HR.FONT}`; g.textBaseline = 'middle'; g.textAlign = 'right';
+      g.fillStyle = d.out ? ST.RED : U.rgb(c);
+      const val = (d.out ? 'RAUS' : d.st).toUpperCase(), vw = g.measureText(val).width;
+      g.fillText(val, x + w - 5, cy + 1);
+      g.font = `${d.mine ? 700 : 500} ${fs}px ${HR.FONT}`; g.textAlign = 'left'; g.fillStyle = d.mine ? Y : ST.TEXT;
+      g.fillText(this.fit(g, d.name.toUpperCase(), w - fs * 1.5 - vw - 11), x + fs * 1.45, cy + 1);
     });
     // Titel und Zeit oben rechts
     const T = ST.text;

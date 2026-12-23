@@ -134,10 +134,10 @@
       S.p.forEach((p, i) => {
         if (p.gone) return;
         const y = 410 + i * h, f = len ? p.at / len : 0;
-        box(g, 230, y - h * 0.18, 1180, h * 0.36, 10, 'rgba(255,255,255,.14)');
-        box(g, 230, y - h * 0.18, 1180 * f, h * 0.36, 10, G.rgb(p, 0.85));
-        HR.Cars.draw(g, G, p, 230 + 1180 * f, y, 0, Math.min(84, h * 1.05));
-        HR.ST.text(g, G.name(p.id).slice(0, 12), 130, y, 28, '#fff');
+        box(g, 430, y - h * 0.18, 1010, h * 0.36, 10, 'rgba(255,255,255,.14)');
+        box(g, 430, y - h * 0.18, 1010 * f, h * 0.36, 10, G.rgb(p, 0.85));
+        HR.Cars.draw(g, G, p, 430 + 1010 * f, y, 0, Math.min(84, h * 1.05));
+        HR.ST.text(g, G.name(p.id).slice(0, 12), 300, y, 28, '#fff');
         if (p.fin) HR.ST.text(g, p.fin + '. +' + p.got, 1480, y, 30, '#ffd23c');
       });
     },
