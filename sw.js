@@ -14,7 +14,7 @@ const FILES = [
   'js/games/lightcycle.js', 'js/games/tanks.js', 'js/games/sumo.js', 'js/games/minirace.js', 'js/games/clouds.js', 'js/games/tunnel.js',
   'js/games/pong.js', 'js/games/crossing.js', 'js/games/floor.js', 'js/games/laser.js', 'js/games/crates.js', 'js/games/crown.js',
   'js/games/snow.js', 'js/games/memory.js', 'js/games/redlight.js', 'js/games/treasure.js', 'js/games/quickdraw.js', 'js/games/balloon.js',
-  'js/games/dark.js', 'js/games/coins.js', 'js/games/parkour.js',
+  'js/games/dark.js', 'js/games/coins.js', 'js/games/parkour.js', 'js/games/autos.js', 'js/games/duelle.js', 'js/bots2.js',
 ];
 
 self.addEventListener('install', e => {

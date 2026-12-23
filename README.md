@@ -6,8 +6,8 @@ Läuft auf iPad, Android-Tablet und Windows-PC in Safari, Chrome, Edge oder Fire
 **Spielen:** https://kaeptnzursee1910.github.io/horizon_rush/
 
 ## Inhalt
-- **Multiplayer:** Party für bis zu 8 Spieler mit 25 Minispielen, Chat und Siegerehrung. Freie Plätze füllen beim Start Computergegner auf.
-- **Singleplayer:** alle 25 Minispiele gegen 1 bis 7 Computergegner, mit Runden, Punkten und Siegerehrung.
+- **Multiplayer:** Party für bis zu 8 Spieler mit 33 Minispielen, Chat und Siegerehrung. Freie Plätze füllen beim Start Computergegner auf.
+- **Singleplayer:** alle 33 Minispiele gegen 1 bis 7 Computergegner, mit Runden, Punkten und Siegerehrung.
   Dort gibt es auch ein freies Rennen gegen 7 Computergegner.
 - 3 Strecken (Küstenstraße, Alpenpass, Wüstencanyon), 4 Autos mit Lackierungen
 
@@ -42,7 +42,8 @@ Minispiele:
 - **Arena-Spiele:** Lichtrad-Arena, Panzer-Arena, Autoscooter-Sumo, Mini-Rennen von oben,
   Wolken-Wettklettern, Tunnel-Überleben, Pong-Achteck, Straßen-Überquerung, Brüchiger Boden,
   Laser-Sprung, Kistenregen, Kronenjagd, Schneeballschlacht, Gedächtnis-Felder, Ampel-Lauf,
-  Schatzgräber, Schnellzieher, Ballonpumpen, Im Dunkeln, Münzsturm, Hüpf-Parcours
+  Schatzgräber, Schnellzieher, Ballonpumpen, Im Dunkeln, Münzsturm, Hüpf-Parcours, Farbkleckse, Kegel-Crash,
+  Bremsduell, Autoball, Boxenstopp, Magnetfeld, Bergkönig, Tauziehen
 
 Autoscooter-Sumo geht über 5 Runden, es gewinnt, wer die meisten Runden für sich entscheidet.
 Der Hüpf-Parcours ist ein Jump and Run: Jedes Mal wird ein neues Level gebaut (Lücken, Stacheln,
@@ -71,6 +72,18 @@ Code der Party schon im Feld, ein Tipp auf *Beitreten* genügt. Mitten in einer 
 
 **Siegerehrung:** Neben dem Podest gibt es Auszeichnungen, z. B. Seriensieger, Aufholjagd, Knappe Kiste, Bonus-Held und Pechvogel.
 Jedes Gerät führt eine **Bestenliste** über alle Partys (Hauptmenü → Bestenliste): Siege, Podestplätze, Rundensiege und Punkte.
+
+**Gastgeber weg?** Fällt der Gastgeber mitten in der Party aus, übernimmt nach kurzer Zeit (bis etwa eine Minute) das Gerät
+des nächsten Mitspielers. Punkte bleiben, die laufende Runde beginnt neu. Verlässt der Gastgeber die Lobby oder die Siegerehrung, ist die Party zu Ende.
+
+**Später einsteigen:** Wer während einer Party dazukommt, übernimmt ab der nächsten Runde den Platz und die Punkte eines Computergegners.
+
+- **Teams:** zwei Mannschaften, die Punkte zählen fürs Team.
+- **Joker:** Jeder kann einmal pro Party vor einer Runde seine Punkte verdoppeln (nicht in der Bonusrunde).
+- **Üben:** Hauptmenü → Üben: jedes Minispiel einzeln ohne Wertung.
+- **Figuren und Emotes:** Hüte und Brillen (in den Arena-Spielen), Emotes über den Knopf 😀 oder die Tasten 1 bis 6.
+- **Highlight:** Nach Arena-Spielen läuft der spannendste Moment als Wiederholung (nicht nach Fahrspielen in 3D).
+- **Einstellungen:** Lautstärke für alles und für die Musik, Muster bei Farbschwäche, Linkshänder-Steuerung.
 
 ## Technik
 Reines HTML, CSS und JavaScript ohne Build-Schritt. `index.html` lädt die Dateien aus `js/`:
