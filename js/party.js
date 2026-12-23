@@ -40,7 +40,7 @@ const Party = HR.Party = {
       if (err) { this.reset(); UI.error(err, () => UI.party(), true); return; }
       HR.Audio.init();
       this.P = {
-        host: true, myId: 0, code, phase: 'lobby', max: 8, rounds: 5, pick: 'random', picks: HR.GAME_ORDER.slice(),
+        host: true, myId: 0, code, phase: 'lobby', max: 8, rounds: 5, pick: 'random', picks: HR.GAME_ORDER.slice(), double: true,
         players: [{ id: 0, name: Game.settings.name, color: 0, car: Game.settings.car }],
         scores: {}, round: 0, playlist: [], current: null, ready: [], last: null,
       };
@@ -63,7 +63,7 @@ const Party = HR.Party = {
   createSolo() {
     HR.Audio.init();
     this.P = {
-      host: true, solo: true, myId: 0, code: '', phase: 'lobby', max: 6, rounds: 5, pick: 'random', picks: HR.GAME_ORDER.slice(),
+      host: true, solo: true, myId: 0, code: '', phase: 'lobby', max: 6, rounds: 5, pick: 'random', picks: HR.GAME_ORDER.slice(), double: true,
       players: [{ id: 0, name: Game.settings.name, color: 0, car: Game.settings.car }],
       scores: {}, round: 0, playlist: [], current: null, ready: [], last: null,
     };
@@ -183,6 +183,7 @@ const Party = HR.Party = {
     HR.Net.broadcast({ t: 'pstate', s: {
       code: P.code, phase: P.phase, max: P.max, rounds: P.rounds, pick: P.pick, picks: P.picks, players: P.players.map(({ key, ...q }) => q),
       scores: P.scores, round: P.round, playlist: P.playlist, current: P.current, ready: P.ready, last: P.last,
+      double: P.double, hist: P.hist, pid: P.pid,
     } });
   },
 
@@ -294,6 +295,7 @@ const Party = HR.Party = {
       P.scores[nid] = P.scores[old] || 0; delete P.scores[old];
       P.ready = P.ready.filter(x => x !== old && x !== nid);
       if (P.last && P.last.rows) for (const r of P.last.rows) if (r.id === old) r.id = nid;
+      for (const h of P.hist || []) for (const r of h.rows) if (r.id === old) r.id = nid;
       p.id = nid;
     }
     delete p.back; delete p.away; p.ai = false; delete p.skill;
@@ -347,6 +349,7 @@ const Party = HR.Party = {
     if (key === 'max') P.max = U.clamp(P.max + val, Math.max(2, P.players.length), 8);
     if (key === 'rounds') P.rounds = U.clamp(P.rounds + val, 1, 20);
     if (key === 'pick') P.pick = val;
+    if (key === 'double') P.double = !!val;
     if (key === 'toggle') { P.picks = P.picks.includes(val) ? P.picks.filter(c => c !== val) : HR.GAME_ORDER.filter(c => c === val || P.picks.includes(c)); }
     if (key === 'all') P.picks = val ? HR.GAME_ORDER.slice() : [];
     HR.Net.limit = P.max;
@@ -377,7 +380,7 @@ const Party = HR.Party = {
     P.playlist = list.slice(0, P.rounds);
     if (!P.solo) this.addBots();
     P.scores = {}; for (const p of P.players) P.scores[p.id] = 0;
-    P.round = 0; P.last = null;
+    P.round = 0; P.last = null; P.hist = []; P.pid = (P.code || 'solo') + '-' + Date.now().toString(36);
     this.sys('Die Party beginnt: ' + P.rounds + (P.rounds === 1 ? ' Runde.' : ' Runden.'));
     this.nextRound();
   },
@@ -473,14 +476,16 @@ const Party = HR.Party = {
   roundEnd(ranking) {
     const P = this.P; if (!P || !P.host || P.phase !== 'play') return;
     const rows = ranking.filter(r => this.player(r.id));
+    const x2 = this.bonusRound();
     let place = 0;
     rows.forEach((r, i) => {
       if (i === 0 || r.s !== rows[i - 1].s) place = i;
       r.place = place + 1;
-      r.pts = HR.POINTS[place] || 0;
+      r.pts = (HR.POINTS[place] || 0) * (x2 ? 2 : 1);
       P.scores[r.id] = (P.scores[r.id] || 0) + r.pts;
     });
-    P.last = { code: P.current, rows };
+    P.last = { code: P.current, rows, x2 };
+    (P.hist || (P.hist = [])).push({ code: P.current, x2, rows: rows.map(r => ({ id: r.id, place: r.place, pts: r.pts })) });
     P.phase = 'round';
     this.stopGame();
     this.rekeyAll();
@@ -488,6 +493,9 @@ const Party = HR.Party = {
     this.broadcastState();
     this.show();
   },
+
+  // letzte Runde zählt doppelt (Einstellung „Bonusrunde“, ab 2 Runden)
+  bonusRound() { const P = this.P; return !!P && !!P.double && P.rounds > 1 && P.round === P.rounds; },
 
   // Spiel unterbrechen und zurück in die Lobby (nur Gastgeber)
   toLobby() {
@@ -625,6 +633,9 @@ const PUI = HR.PUI = {
       <div class="pstep"><span>Minispiele</span><div class="seg">
         <button class="${P.pick === 'random' ? 'on' : ''}" data-act="ppick" data-arg="random" ${dis}>Zufällig</button>
         <button class="${P.pick === 'pick' ? 'on' : ''}" data-act="ppick" data-arg="pick" ${dis}>Auswählen</button></div></div>
+      <div class="pstep"><span>Bonusrunde</span><div class="seg">
+        <button class="${P.double ? '' : 'on'}" data-act="pdouble" data-arg="0" ${dis}>Aus</button>
+        <button class="${P.double ? 'on' : ''}" data-act="pdouble" data-arg="1" ${dis}>Letzte doppelt</button></div></div>
       <p class="note">${P.pick === 'random' ? `Jede Runde kommt ein zufälliges Spiel aus allen ${n} Minispielen.` : `Vor jeder Runde wählt ${host ? 'du' : UI.esc(Party.hostName())} eines der ${n} Minispiele aus.`}</p>
       <div class="games">${games}</div>
       ${P.solo ? `<nav class="list row"><button class="hot" data-act="pstart">Starten</button></nav>
@@ -658,6 +669,7 @@ const PUI = HR.PUI = {
     const P = Party.P, def = HR.GAMES[P.current];
     const touch = HR.Input.touchMode;
     const body = `<div class="intro">
+      ${Party.bonusRound() ? '<p class="bonus">✨ Bonusrunde: Hier gibt es doppelte Punkte!</p>' : ''}
       <canvas id="ppreview" class="preview" aria-label="Vorschau: ${def.name}"></canvas>
       <p class="gcode">${def.kind === 'race' ? 'Fahrspiel' : 'Arena-Spiel'}</p>
       <p class="gdesc">${def.desc}</p>
@@ -681,7 +693,7 @@ const PUI = HR.PUI = {
       <h3>Gesamtwertung</h3><div class="tablewrap"><table class="res"><tbody>${stand}</tbody></table></div>
       ${P.host ? `<nav class="list row"><button class="hot" data-act="pnext" autofocus>${lastRound ? 'Zur Siegerehrung' : 'Nächste Runde'}</button></nav><p class="note" id="pauto"></p>`
         : `<p class="note wait">${UI.esc(Party.hostName())} startet gleich ${lastRound ? 'die Siegerehrung' : 'die nächste Runde'} …</p>`}`;
-    this.frame('Ergebnis: ' + def.name, `Runde ${P.round} von ${P.rounds}`, body);
+    this.frame('Ergebnis: ' + def.name, `Runde ${P.round} von ${P.rounds}${last.x2 ? ' · Bonusrunde, doppelte Punkte' : ''}`, body);
     HR.Audio.play('finish');
     if (P.host) {
       // nach 20 Sekunden geht es von selbst weiter
@@ -703,10 +715,12 @@ const PUI = HR.PUI = {
     const pod = [1, 0, 2].map(i => { const p = st[i]; if (!p) return '<div class="pod empty"></div>';
       return `<div class="pod p${i + 1}"><span class="pname">${this.dot(p)}${UI.esc(p.name)}</span><span class="ppts">${P.scores[p.id] || 0} Punkte</span><div class="block">${i + 1}</div></div>`; }).join('');
     const rest = st.map((p, i) => `<tr class="${p.id === P.myId ? 'me' : ''}"><td>${i + 1}.</td><td>${this.dot(p)}${UI.esc(p.name)}</td><td class="num">${P.scores[p.id] || 0} Pkt.</td></tr>`).join('');
+    HR.Stats.record(P);
     const body = `<p class="champ">${st[0] ? UI.esc(st[0].name) + ' gewinnt die Party!' : ''}</p><div class="podium">${pod}</div>
+      ${HR.Stats.awardsHtml(P)}
       <div class="tablewrap"><table class="res"><tbody>${rest}</tbody></table></div>
-      ${P.host ? `<nav class="list row"><button class="hot" data-act="plobby" autofocus>${P.solo ? 'Nochmal spielen' : 'Neue Party-Runde'}</button><button data-act="pleave">${P.solo ? 'Beenden' : 'Party beenden'}</button></nav>`
-        : `<p class="note wait">${UI.esc(Party.hostName())} entscheidet, ob es weitergeht.</p>`}`;
+      ${P.host ? `<nav class="list row"><button class="hot" data-act="plobby" autofocus>${P.solo ? 'Nochmal spielen' : 'Neue Party-Runde'}</button><button data-act="pstats">Bestenliste</button><button data-act="pleave">${P.solo ? 'Beenden' : 'Party beenden'}</button></nav>`
+        : `<p class="note wait">${UI.esc(Party.hostName())} entscheidet, ob es weitergeht.</p><nav class="list row"><button data-act="pstats">Bestenliste</button></nav>`}`;
     this.frame('Siegerehrung', `${P.rounds} Runde${P.rounds === 1 ? '' : 'n'} gespielt`, body);
     HR.Audio.play('finish');
   },
@@ -759,6 +773,7 @@ Object.assign(UI.acts, {
   },
   pset(a) { const [k, d] = a.split(':'); Party.set(k, +d); },
   ppick(v) { Party.set('pick', v); },
+  pdouble(v) { Party.set('double', v === '1'); },
   ptoggle(c) { Party.set('toggle', c); },
   pall(v) { Party.set('all', v === '1'); },
   pstart() { Party.start(); },
@@ -776,7 +791,7 @@ Object.assign(UI.acts, {
 // Startbildschirm des Party-Modus
 UI.party = function (invite) {
   const s = Game.settings, key = HR.Net.getKey();
-  if (!HR.Net.available()) { this.error('Der Party-Modus konnte nicht geladen werden. Ist das Gerät mit dem Internet verbunden?', () => this.main()); return; }
+  if (!HR.Net.available() || navigator.onLine === false) { this.error(navigator.onLine === false ? 'Du bist gerade offline. Der Multiplayer braucht Internet oder einen Hotspot. Der Singleplayer geht auch ohne Internet.' : 'Der Party-Modus konnte nicht geladen werden. Ist das Gerät mit dem Internet verbunden?', () => this.main()); return; }
   UI._keyBack = () => UI.party();
   this.show(`<div class="panel narrow"><header><button class="backbtn" data-act="back">‹ Zurück</button><h2>Party</h2></header>
     ${invite ? `<p class="note">Du wurdest in die Party <b>${invite}</b> eingeladen. Gib deinen Namen ein und tippe auf <b>Beitreten</b>.</p>`

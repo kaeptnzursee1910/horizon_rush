@@ -402,3 +402,13 @@ small.via .meh { color: #ffe23d; }
 .netlog .nlbtns { flex-wrap: wrap; }
 .nlbtns button.armed { background: #ff3355; color: #fff; }
 .netlink { margin: 6px 0 0; font-size: 13px; }
+
+/* Bonusrunde, Auszeichnungen */
+.minor { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.bonus { margin: 0 0 8px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 205, 40, .18); border: 1px solid var(--gold); color: var(--gold); font-weight: bold; text-align: center; }
+.awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 6px 0 12px; }
+.award { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 10px 8px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, .05); }
+.award .aicon { font-size: 26px; line-height: 1.1; }
+.award b { color: var(--gold); }
+.award .awho { font-weight: bold; }
+.award small { color: var(--dim); }

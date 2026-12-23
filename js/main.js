@@ -8,7 +8,7 @@ const Game = HR.Game = {
   diff: 1,
 
   // ---------- Einstellungen und Bestzeiten ----------
-  settings: { diff: 1, sound: true, fx: true, split: 'auto', name: '', car: 0, paint: 0, laps: 3 },
+  settings: { diff: 1, sound: true, music: true, fx: true, split: 'auto', name: '', car: 0, paint: 0, laps: 3 },
   records: { lap: {}, race: {} },
   load() {
     try { Object.assign(this.settings, JSON.parse(localStorage.getItem('hr_settings') || '{}')); } catch (_) { }
@@ -85,6 +85,7 @@ const Game = HR.Game = {
     let last = performance.now(), acc = 0;
     const frame = now => {
       const dt = Math.min(1 / 20, (now - last) / 1000); last = now;
+      try { HR.Input.pollPads(dt); HR.Music.update(); } catch (e) { console.warn(e); }
       const arena = HR.Party.arena;
       if (arena) {
         try { if (!this.paused) arena.frame(dt); arena.render(this.g, this.W, this.H, this.dpr); } catch (e) { console.error(e); }
@@ -508,7 +509,7 @@ const UI = HR.UI = {
           <button data-act="party" class="big hot" autofocus><b>Multiplayer</b><span>Party mit Freunden · ${HR.GAME_ORDER.length} Minispiele</span></button>
           <button data-act="solo" class="big"><b>Singleplayer</b><span>Alle ${HR.GAME_ORDER.length} Minispiele gegen Computergegner</span></button>
         </nav>
-        <nav class="minor"><button data-act="settings">Einstellungen</button></nav>
+        <nav class="minor"><button data-act="stats">Bestenliste</button><button data-act="settings">Einstellungen</button></nav>
         <p class="hint">${HR.Input.touchMode ? 'Tippen zum Wählen' : '↑↓ wählen  ·  Enter bestätigen  ·  F11 Vollbild  ·  M Ton'}</p>
       </div>`, null);
   },
@@ -678,6 +679,7 @@ const UI = HR.UI = {
     this.show(`<div class="panel narrow"><header><button class="backbtn" data-act="back">‹ Zurück</button><h2>Einstellungen</h2></header>
       <nav class="list settings">
         <button data-act="sound" autofocus>Ton: <b>${s.sound ? 'an' : 'aus'}</b></button>
+        <button data-act="music">Musik in Menü und Lobby: <b>${s.music !== false ? 'an' : 'aus'}</b></button>
         <button data-act="cycleDiff">Computergegner: <b>${HR.DIFFS[Game.diff][0]}</b></button>
         <button data-act="theme">Grafikstil: <b>${HR.THEMES[HR.THEME]}</b></button>
         ${HR.THEME === 'neon' ? `<button data-act="fx">Leuchteffekte: <b>${s.fx !== false ? 'an' : 'aus (schneller)'}</b></button>` : ''}
@@ -806,6 +808,7 @@ const UI = HR.UI = {
       const s = Game.settings; s.sound = !s.sound; HR.Audio.setMuted(!s.sound); Game.save();
       if (UI.el.querySelector('.settings')) UI.settings(); else if (b) b.textContent = s.sound ? 'Ton aus' : 'Ton an';
     },
+    music() { const s = Game.settings; s.music = s.music === false; Game.save(); UI.settings(); },
     fx() { const s = Game.settings; s.fx = s.fx === false; HR.ST.fx = s.fx; Game.save(); UI.settings(); },
     // Stil wechseln: wird gespeichert und die Seite neu geladen (nur im Hauptmenü erreichbar)
     theme() {
