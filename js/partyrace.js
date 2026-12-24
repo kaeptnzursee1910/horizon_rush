@@ -9,6 +9,8 @@ HR.PartyRace = class {
     this.def = def; this.ctx = ctx; this.host = ctx.host;
     this.rules = def.rules(ctx, this);
     this.sendT = 0; this.endT = 0; this.ended = false;
+    // Geister: Ausgeschiedene tippen auf den Sieger und legen Ölflecken (beim Gastgeber gesammelt)
+    this.tips = {}; this.oils = []; this.oilId = 1; this.cd = {}; this.ghostNext = 0; this.hitOils = new Set(); this.gPrev = {};
   }
 
   start() {
@@ -24,6 +26,11 @@ HR.PartyRace = class {
     Game.beginRace({ mode: 'party', party: true, online: true, track: ctx.setup.track, laps: this.rules.laps || 999, entrants, rules: this.rules }, 1);
     this.race = Game.race;
     this.race.netClient = !this.host;
+    if (this.rules.outs) {
+      HR.Input.actKeys = true;
+      const spr = HR.partySprites();
+      this.rules.extras = (race, si) => this.oils.filter(o => o[1] === si && !this.hitOils.has(o[0])).map(o => [spr.oil, 900, o[2]]);
+    }
     if (this.rules.init) this.rules.init(this.race, rnd);
   }
 
@@ -49,12 +56,16 @@ HR.PartyRace = class {
       }
     }
     this.wl = c.left; this.wr = c.right;
+    if (this.rules.outs && race.state === 'racing') this.ghostTick(race, me, c);
     this.sendT -= dt;
     if (this.sendT <= 0) {
       this.sendT = 0.05;
       const pack = c => [c.id, Math.round(c.dist), +c.x.toFixed(3), Math.round(c.speed), c.lean, c.braking ? 1 : 0,
         c.finished ? +c.finishTime.toFixed(3) : null, c.bestLap != null ? +c.bestLap.toFixed(3) : null];
-      if (this.host) HR.Net.broadcast({ t: 'snap', c: race.cars.filter(c => !c.out).map(pack), pr: this.rules.pack(race), st: race.state });
+      if (this.host) {
+        const cd = {}; for (const id in this.cd) cd[id] = Math.ceil(Math.max(0, this.cd[id] - race.time));
+        HR.Net.broadcast({ t: 'snap', c: race.cars.filter(c => !c.out).map(pack), pr: this.rules.pack(race), gh: { o: this.oils, t: this.tips, c: cd }, st: race.state });
+      }
       else { const me = this.meCar(); if (me && !me.out) HR.Net.send({ t: 'st', c: pack(me) }); }
     }
     // nur noch Computerautos im Rennen (bei Spielen mit Ausscheiden): Rest im Zeitraffer zu Ende fahren
@@ -72,11 +83,12 @@ HR.PartyRace = class {
     const race = this.race; if (!race) return;
     if (this.host) {
       if (m.t === 'st') Game.applyPack(m.c);
-      else if (m.t === 'ev' && this.rules.event) this.rules.event(race, m, from);
+      else if (m.t === 'ev') this.handle(m, from);
     } else {
       if (m.t === 'snap') {
         for (const c of m.c) Game.applyPack(c);
         this.rules.unpack(race, m.pr);
+        if (m.gh) { this.oils = m.gh.o; this.tips = m.gh.t; this.cdLeft = m.gh.c; }
         if (m.st === 'done' && race.state !== 'done') race.state = 'done';
       }
     }
@@ -84,8 +96,56 @@ HR.PartyRace = class {
 
   // Ereignis an den Gastgeber (oder direkt verarbeiten, wenn man selbst Gastgeber ist)
   event(m) {
-    if (this.host) this.rules.event(this.race, m, this.ctx.me);
+    if (this.host) this.handle(m, this.ctx.me);
     else HR.Net.send(Object.assign({ t: 'ev' }, m));
+  }
+
+  // Anzeige unter „Ausgeschieden“: eigener Tipp und Ölwurf
+  ghostHud(g, race, vw, vh, sc) {
+    if (!this.rules.outs) return;
+    const id = this.ctx.me, tip = this.tips[id], car = tip != null && this.carOf(tip);
+    const left = this.host ? Math.ceil(Math.max(0, (this.cd[id] || 0) - race.time)) : (this.cdLeft || {})[id] || 0;
+    HR.Ghost.hud(g, vw / 2, vh * 0.25 + 76 * sc, sc, car ? car.name : null, 'Öl vor das Auto legen', left);
+  }
+
+  // beim Gastgeber: Ereignisse der Geister selbst verarbeiten, alles andere macht das Spiel
+  handle(m, from) {
+    const race = this.race;
+    if (m.k !== 'tip' && m.k !== 'gho' && m.k !== 'ghit') { if (this.rules.event) this.rules.event(race, m, from); return; }
+    if (m.k === 'ghit') { this.oils = this.oils.filter(o => o[0] !== m.id); return; }
+    const me = this.carOf(from), target = race.cars.find(c => c.id === m.c && !c.out && !c.gone);
+    if (!me || !me.out || !target) return;
+    if (m.k === 'tip') { if (this.tips[from] == null && PR.alive(race).length >= 2) this.tips[from] = target.pidx; return; }
+    if (this.cd[from] > race.time || race.time < this.ghostNext) return;
+    this.cd[from] = race.time + HR.Ghost.COOL; this.ghostNext = race.time + HR.Ghost.GAP;
+    // weit genug voraus, dass man noch ausweichen kann
+    this.oils.push([this.oilId++, Math.floor(race.mod(target.dist + HR.SEG * 70) / HR.SEG) % race.track.n, +U.clamp(target.x, -0.8, 0.8).toFixed(2)]);
+    if (this.oils.length > 12) this.oils.shift();
+  }
+
+  // Wurf- und Tipp-Tasten der Ausgeschiedenen, Ölflecken der Geister
+  ghostTick(race, me, c) {
+    if (me && me.out) {
+      if (!HR.Input.buttons.some(b => b.label === 'TIPP')) HR.Input.layoutPad([['act', 'TIPP'], ['act2', 'WURF']], Game.W, Game.H);
+      const w = PR.spectate(race);
+      if (w && race.time - me.outT > 1.2) {
+        if (c.act && !this.gPrev.act) this.event({ k: 'tip', c: w.id });
+        if (c.act2 && !this.gPrev.act2) this.event({ k: 'gho', c: w.id });
+      }
+    }
+    this.gPrev = { act: c.act, act2: c.act2 };
+    // eigenes Auto (und beim Gastgeber die Computerautos) in einem Ölfleck?
+    const n = race.track.n;
+    for (const car of race.cars) {
+      if (car.out || car.remote || car.finished || (car.pid == null && !this.host)) continue;
+      const si = Math.floor(race.mod(car.dist) / HR.SEG) % n;
+      for (const o of this.oils) {
+        if (this.hitOils.has(o[0]) || (si !== o[1] && si !== (o[1] + 1) % n) || Math.abs(car.x - o[2]) >= 0.34) continue;
+        this.hitOils.add(o[0]); this.event({ k: 'ghit', id: o[0] });
+        car.speed *= 0.45;
+        if (car.pid != null) { car.spinT = 1.1; race.say(car, 'ÖL!', 'Ein Geist war das', 1.2); HR.Audio.play('crash'); }
+      }
+    }
   }
 
   drop(id) {
@@ -157,7 +217,6 @@ const PR = HR.PR = {
   outHud(g, R, race, p, vw, vh, sc) {
     const w = PR.spectate(race);
     R.text(g, 'AUSGESCHIEDEN', vw / 2, vh * 0.16, 34 * sc, 'rgb(255,110,100)', 'center', 'middle');
-    if (w) R.text(g, 'Du schaust ' + w.name + ' zu' + (PR.alive(race).length > 1 ? '  ·  ◀ ▶ wechseln' : ''), vw / 2, vh * 0.16 + 34 * sc, 18 * sc, '#fff', 'center', 'middle');
   },
   // kleines Blaulicht über einem Auto
   siren(g, box, t) {

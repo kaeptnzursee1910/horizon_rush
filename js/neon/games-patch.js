@@ -559,7 +559,7 @@ Object.assign(HR.GAMES["B4"], {
 // ---------- pong.js ----------
 Object.assign(HR.GAMES["B9"], {
   "draw": function (g, S, G) {
-    const ST = HR.ST, { sides, ap } = this.geo();
+    const ST = HR.ST, { sides, ap } = this.geo(S.N);
     const me = S.p.find(p => p.id === G.me) || S.p[0];
     const rot = Math.PI / 2 - sides[me.k].phi;
     G.world(g);
@@ -573,7 +573,7 @@ Object.assign(HR.GAMES["B9"], {
     g.beginPath(); g.arc(0, 0, 90, 0, 7); ST.thin(g, ST.CYAN, 2, 0.45);
     g.beginPath(); for (let k = 0; k < 32; k++) { const a = k * Math.PI / 16, r2 = k % 4 ? 98 : 110; g.moveTo(Math.cos(a) * 90, Math.sin(a) * 90); g.lineTo(Math.cos(a) * r2, Math.sin(a) * r2); } ST.thin(g, ST.CYAN, 2, 0.45);
     const P = (s, u, off) => [s.A[0] + s.dir[0] * u * s.L - s.n[0] * off, s.A[1] + s.dir[1] * u * s.L - s.n[1] * off];
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < sides.length; k++) {
       const s = sides[k], o = S.p.find(p => p.k === k && !p.gone), alive = o && o.al;
       const c = alive ? G.color(o) : [130, 124, 170];
       // Torzone schraffiert

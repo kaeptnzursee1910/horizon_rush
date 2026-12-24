@@ -65,5 +65,9 @@ HR.ArenaGame.prototype.hud = function (g, W, H) {
       T(g, 'AUSGESCHIEDEN', W / 2, H * 0.12 + 20 * sc, 30 * sc, ST.RED);
       const w = this.watching();
       T(g, w ? 'Du schaust ' + this.name(w.id) + ' zu  ·  ◀ ▶ wechseln' : 'Du schaust den anderen zu', W / 2, H * 0.12 + 52 * sc, 17 * sc, ST.TEXT);
+      if (w && this.ghostable(S.p.find(p => p.id === this.me))) {
+        const tip = this.tips[this.me], left = this.host ? Math.ceil(Math.max(0, (this.ghostCd[this.me] || 0) - S.time)) : (this.cdLeft || {})[this.me] || 0;
+        HR.Ghost.hud(g, W / 2, H * 0.12 + 78 * sc, sc, tip == null ? null : this.name(tip), this.def.ghost ? this.def.ghostName : null, left);
+      }
     }
   };

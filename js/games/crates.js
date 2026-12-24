@@ -106,6 +106,14 @@ HR.AR.define({
     p.x = nx; p.y = ny;
   },
 
+  // Geist: wirft eine Kiste vor den beobachteten Spieler, der Schatten warnt wie gewohnt
+  ghostName: 'Kiste werfen',
+  ghost(S, t) {
+    const ci = this.cellOf(t.x + t.lx * 60, t.y + t.ly * 60);
+    if (ci < 0 || S.box[ci] || S.fall.some(f => f.c === ci)) return false;
+    S.fall.push({ c: ci, t: this.FALL });
+  },
+
   over(S) { return HR.AR.aliveCount(S) <= HR.AR.need(S); },
   rank(S) { return HR.AR.survival(S); },
   isOut: (S, p) => !p.al,

@@ -18,6 +18,8 @@ HR.ArenaGame = class {
     this.lerpKeys = new Set(['x', 'y', 'a', 't', 'u', 'h', 'z', 'R', 'cb'].concat(def.lerpKeys || []));
     this.view = { sc: 1, ox: 0, oy: 0 };
     this.ai = ctx.players.filter(p => p.ai).map(p => p.id);   // Computer-Spieler
+    // Geister: wer ausgeschieden ist, tippt auf den Sieger und wirft in manchen Spielen Hindernisse
+    this.tips = {}; this.ghostCd = {}; this.outAt = {}; this.watchOf = {}; this.ghostNext = 0; this.ghostPad = false;
     this.bots = {};
     for (const p of ctx.players) if (p.ai) this.bots[p.id] = HR.ArenaGame.botMind(p, ctx.seed);
   }
@@ -33,7 +35,27 @@ HR.ArenaGame = class {
     if (this.def.start) this.def.start(this.S, this);
   }
 
-  layout() { HR.Input.layoutPad(this.def.btns || [], Game.W, Game.H); }
+  layout() { HR.Input.layoutPad(this.ghostPad ? HR.Ghost.buttons(this.def) : this.def.btns || [], Game.W, Game.H); }
+
+  // darf dieser Spieler als Geist mitmischen? (nicht in Spielen mit mehreren Durchgängen, dort ist er gleich wieder dabei)
+  ghostable(p) { const d = this.def; return !!p && !p.gone && !this.show && !!d.isOut && !d.ROUNDS && d.isOut(this.S, p); }
+
+  // beim Gastgeber: Tastendrücke der Ausgeschiedenen auswerten
+  ghosts(inp) {
+    const S = this.S, d = this.def;
+    for (const p of S.p) {
+      if (this.ai.includes(p.id) || !this.ghostable(p)) continue;
+      if (this.outAt[p.id] == null) this.outAt[p.id] = S.time;
+      if (S.time - this.outAt[p.id] < 1.2) continue;   // wer im Moment des Ausscheidens noch drückt, tippt nicht aus Versehen
+      const alive = S.p.filter(q => !q.gone && !d.isOut(S, q)), want = p.id === this.me ? this.watchId : this.watchOf[p.id];
+      const target = alive.find(q => q.id === want) || alive[0];
+      if (!target) continue;
+      if (inp[p.id].pa && this.tips[p.id] == null && alive.length >= 2) { this.tips[p.id] = target.id; this.sfx('select', p.id); }
+      if (inp[p.id].pb && d.ghost && !(this.ghostCd[p.id] > S.time) && S.time >= this.ghostNext && d.ghost(S, target) !== false) {
+        this.ghostCd[p.id] = S.time + HR.Ghost.COOL; this.ghostNext = S.time + HR.Ghost.GAP; this.sfx('beep', p.id); this.sfx('blip', target.id);
+      }
+    }
+  }
 
   stop() {
     HR.Replay.finish(this);
@@ -83,13 +105,15 @@ HR.ArenaGame = class {
   frame(dt) {
     const bits = this.readInput();
     const edge = bits & ~this.myPrev; this.myPrev = bits;
+    const ghost = this.phase === 'play' && this.ghostable(this.S.p.find(p => p.id === this.me));
+    if (ghost !== this.ghostPad) { this.ghostPad = ghost; this.layout(); }
     if (edge & 3 && this.watching()) this.cycleWatch(edge & 1 ? -1 : 1);
     if (this.host) { this.inputs[this.me] = bits; this.edges[this.me] = (this.edges[this.me] | 0) | edge; }
     else {
       this.pendEdge |= edge;
       this.sendT -= dt;
       if (bits !== this.lastSent || this.pendEdge || this.sendT <= 0) {
-        HR.Net.send({ t: 'in', k: bits, e: this.pendEdge });
+        HR.Net.send({ t: 'in', k: bits, e: this.pendEdge, w: this.watchId });
         this.lastSent = bits; this.pendEdge = 0; this.sendT = 0.25;
       }
     }
@@ -110,7 +134,8 @@ HR.ArenaGame = class {
       this.snapT -= dt;
       if (this.snapT <= 0) {
         this.snapT = 0.05;
-        HR.Net.broadcast({ t: 'as', s: this.def.pack(this.S, this), ph: this.phase, c: +this.count.toFixed(2), fx: this.fx.filter(f => this.S.time - f[3] < 1.5).map(f => [f[0], f[1], f[2]]) });
+        const cd = {}; for (const id in this.ghostCd) cd[id] = Math.ceil(Math.max(0, this.ghostCd[id] - this.S.time));
+        HR.Net.broadcast({ t: 'as', gh: { t: this.tips, c: cd }, s: this.def.pack(this.S, this), ph: this.phase, c: +this.count.toFixed(2), fx: this.fx.filter(f => this.S.time - f[3] < 1.5).map(f => [f[0], f[1], f[2]]) });
       }
     } else this.interp();
     if (this.goT > 0) this.goT -= dt;
@@ -140,6 +165,7 @@ HR.ArenaGame = class {
       this.prevIn[p.id] = k; this.edges[p.id] = 0;
     }
     S.time += dt;
+    this.ghosts(inp);
     this.def.step(S, inp, dt, this);
     if (this.def.over(S, this) || (this.def.duration && S.time >= this.def.duration)) {
       this.phase = 'end'; this.endT = 0;
@@ -149,9 +175,10 @@ HR.ArenaGame = class {
 
   msg(m, from) {
     if (this.host) {
-      if (m.t === 'in') { this.inputs[from] = m.k | 0; this.edges[from] = (this.edges[from] | 0) | (m.e | 0); }
+      if (m.t === 'in') { this.inputs[from] = m.k | 0; this.edges[from] = (this.edges[from] | 0) | (m.e | 0); this.watchOf[from] = m.w; }
     } else if (m.t === 'as') {
       const now = performance.now();
+      if (m.gh) { this.tips = m.gh.t; this.cdLeft = m.gh.c; }
       this.snaps.push({ t: now, s: m.s });
       if (this.snaps.length > 4) this.snaps.shift();
       if (this.phase === 'count' && m.ph === 'count') {
@@ -342,8 +369,24 @@ HR.ArenaGame = class {
       T(g, 'AUSGESCHIEDEN', W / 2, H * 0.12 + 20 * sc, 30 * sc, 'rgb(255,110,100)');
       const w = this.watching();
       T(g, w ? 'Du schaust ' + this.name(w.id) + ' zu  ·  ◀ ▶ wechseln' : 'Du schaust den anderen zu', W / 2, H * 0.12 + 52 * sc, 17 * sc, '#fff');
+      if (w && this.ghostable(S.p.find(p => p.id === this.me))) {
+        const tip = this.tips[this.me], left = this.host ? Math.ceil(Math.max(0, (this.ghostCd[this.me] || 0) - S.time)) : (this.cdLeft || {})[this.me] || 0;
+        HR.Ghost.hud(g, W / 2, H * 0.12 + 78 * sc, sc, tip == null ? null : this.name(tip), this.def.ghost ? this.def.ghostName : null, left);
+      }
     }
   }
+};
+
+// ---------- Geister: Mitspielen nach dem Ausscheiden ----------
+HR.Ghost = {
+  COOL: 7,   // Sekunden zwischen zwei Würfen eines Geists
+  GAP: 2.5,  // Sekunden zwischen zwei Würfen überhaupt, damit viele Geister niemanden zuschütten
+  buttons: def => [['act', 'TIPP']].concat(def.ghost ? [['act2', 'WURF']] : []),
+  hud(g, x, y, sc, tip, thing, left) {
+    const T = HR.ST.text, touch = HR.Input.touchMode;
+    T(g, tip ? 'Dein Tipp: ' + tip + ' (+1 Punkt, wenn richtig)' : (touch ? 'TIPP' : 'Leertaste') + ': auf den Sieger tippen (+1 Punkt)', x, y, 17 * sc, 'rgb(255,210,40)');
+    if (thing) T(g, left ? 'Nächster Wurf in ' + left + ' s' : (touch ? 'WURF' : 'Shift') + ': ' + thing, x, y + 24 * sc, 17 * sc, left ? 'rgba(255,255,255,.6)' : '#fff');
+  },
 };
 
 // ---------- Computer-Spieler wie Menschen ----------

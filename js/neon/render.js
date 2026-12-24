@@ -179,6 +179,8 @@ HR.Render = {
       HR.ST.rrect(g, vw / 2 - 230 * sc, vh * 0.25 - 6 * sc, 460 * sc, 62 * sc, 12 * sc); g.fillStyle = 'rgba(12,10,28,.8)'; g.fill(); HR.ST.glow(g, HR.ST.RED, 2);
       this.text(g, 'AUSGESCHIEDEN', vw / 2, vh * 0.25, 22 * sc, '#ff3355', 'center');
       this.text(g, 'Du schaust ' + viewer.name + ' zu' + (more ? '  ·  ◀ ▶ wechseln' : ''), vw / 2, vh * 0.25 + 27 * sc, 18 * sc, '#fff', 'center');
+      const ctl = HR.Party && HR.Party.ctl;
+      if (ctl && ctl.ghostHud) ctl.ghostHud(g, race, vw, vh, sc);
     }
     if (R && R.flash > 0) { g.fillStyle = `rgba(255,255,255,${Math.min(0.7, R.flash)})`; g.fillRect(0, 0, vw, vh); }
     g.restore();

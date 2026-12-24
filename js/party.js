@@ -732,6 +732,9 @@ const Party = HR.Party = {
       r.pts = (HR.POINTS[place] || 0) * (x2 || r.joker ? 2 : 1);
       P.scores[r.id] = (P.scores[r.id] || 0) + r.pts;
     });
+    // Geistertipps: richtig auf den Sieger getippt gibt einen Punkt
+    const tips = (this.ctl && this.ctl.tips) || {}, winners = rows.filter(r => r.place === 1).map(r => r.id);
+    for (const r of rows) if (!P.practice && tips[r.id] != null && winners.includes(tips[r.id])) { r.tip = 1; r.pts += 1; P.scores[r.id] += 1; }
     P.last = { code: P.current, rows, x2 };
     (P.hist || (P.hist = [])).push({ code: P.current, x2, rows: rows.map(r => ({ id: r.id, place: r.place, pts: r.pts })) });
     P.phase = 'round';
@@ -948,7 +951,7 @@ const PUI = HR.PUI = {
   round() {
     const P = Party.P, last = P.last, def = HR.GAMES[last.code];
     const rows = last.rows.map(r => { const p = Party.player(r.id) || { name: '?', color: 0 };
-      return `<tr class="${r.id === P.myId ? 'me' : ''}"><td>${r.place}.</td><td>${this.dot(p)}${UI.esc(p.name)}</td><td>${UI.esc(r.txt || '')}</td><td class="num">+${r.pts}${r.joker ? ' 🃏' : ''}</td></tr>`; }).join('');
+      return `<tr class="${r.id === P.myId ? 'me' : ''}"><td>${r.place}.</td><td>${this.dot(p)}${UI.esc(p.name)}</td><td>${UI.esc(r.txt || '')}</td><td class="num">+${r.pts}${r.joker ? ' 🃏' : ''}${r.tip ? ' <small>inkl. Tipp</small>' : ''}</td></tr>`; }).join('');
     const stand = Party.standings().map((p, i) => `<tr class="${p.id === P.myId ? 'me' : ''}"><td>${i + 1}.</td><td>${this.dot(p)}${UI.esc(p.name)}</td><td class="num">${P.scores[p.id] || 0}</td></tr>`).join('');
     const lastRound = P.round >= P.rounds;
     if (P.practice) {

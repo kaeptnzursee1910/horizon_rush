@@ -6,7 +6,7 @@
 
 HR.AR.define({
   code: 'D1', name: 'Hüpf-Parcours', short: 'Schnell zur Zielflagge!',
-  desc: 'Ein Jump and Run von der Seite: Alle starten gleichzeitig und rennen, springen und federn über Abgründe, Stacheln, schwebende Plattformen und an Kreissägen vorbei. Wer stürzt oder sich verletzt, macht an der letzten Zwischenflagge weiter. Jedes Mal ist es ein neues Level.',
+  desc: 'Ein Jump and Run von der Seite: Alle starten gleichzeitig und rennen, springen und federn über Abgründe, Stacheln, schwebende Plattformen und an Kreissägen vorbei. Wer stürzt oder sich verletzt, macht an der letzten Zwischenflagge weiter. Jedes Mal ist es ein neues Level. Wer dreimal stürzt, ohne eine neue Flagge zu erreichen, startet weiter vorn auf sicherem Boden.',
   goal: 'Als Erster die karierte Zielflagge erreichen.',
   touch: 'Steuerkreuz ◀ ▶ laufen, rechts SPRUNG (länger halten = höher)', keys: '← → laufen, Leertaste, ↑ oder W springen (länger halten = höher)',
   btns: [['act', 'SPRUNG']],
@@ -172,8 +172,16 @@ HR.AR.define({
   },
   solid(L, x, y) { const v = this.cell(L, x, y); return v === 1 || v === 3; },
 
+  // ebener, fester Boden mit etwas Anlauf und ohne Säge in der Nähe
+  safeAt(L, c) {
+    for (let k = c - 2; k <= c + 1; k++) if (L.kind[k] !== 'g' || L.top[k] !== L.top[c]) return false;
+    return !L.saws.some(s => Math.abs(s.c - c) < 4);
+  },
+
   spawn(S, p, cp) {
-    const L = S.L, col = cp < 0 ? 2 : L.cps[cp], idx = S.p.indexOf(p);
+    const L = S.L, base = cp < 0 ? 2 : L.cps[cp], idx = S.p.indexOf(p);
+    // Hilfe: nach drei Stürzen ohne neue Flagge geht es vom weitesten sicheren Boden weiter
+    const col = p.deaths >= 3 && p.safe > base ? p.safe : base;
     p.x = (col + 0.5) * this.T + ((idx % 4) - 1.5) * 9; p.y = (this.NR - L.top[col]) * this.T - 0.01;
     p.vx = 0; p.vy = 0; p.og = 1; p.co = 0; p.bf = 0; p.dead = 0; p.f = 1;
   },
@@ -181,14 +189,14 @@ HR.AR.define({
   init(players, rnd) {
     const seed = rnd.randint(1, 1e9);
     const S = { seed, L: this.level(seed), first: -1, fx: [],
-      p: players.map(pl => ({ id: pl.id, c: pl.c, x: 0, y: 0, vx: 0, vy: 0, og: 1, co: 0, bf: 0, f: 1, cp: -1, dead: 0, fin: 0, best: 0, jh: 0 })) };
+      p: players.map(pl => ({ id: pl.id, c: pl.c, x: 0, y: 0, vx: 0, vy: 0, og: 1, co: 0, bf: 0, f: 1, cp: -1, dead: 0, fin: 0, best: 0, jh: 0, deaths: 0, safe: 0 })) };
     for (const p of S.p) this.spawn(S, p, -1);
     return S;
   },
 
   die(S, p, G) {
     if (p.dead > 0 || p.fin) return;
-    p.dead = 0.85; S.fx.push([Math.round(p.x), Math.round(p.y - 25), +S.time.toFixed(2)]); G.sfx('crash', p.id);
+    p.dead = 0.85; p.deaths++; S.fx.push([Math.round(p.x), Math.round(p.y - 25), +S.time.toFixed(2)]); G.sfx('crash', p.id);
   },
 
   step(S, inp, dt, G) {
@@ -248,8 +256,9 @@ HR.AR.define({
       if (p.y > this.NR * T + 60) { this.die(S, p, G); continue; }
       // Zwischenflaggen und Ziel
       const col = Math.floor(p.x / T);
-      for (let k = L.cps.length - 1; k > p.cp; k--) if (col >= L.cps[k]) { p.cp = k; G.sfx('select', p.id); break; }
+      for (let k = L.cps.length - 1; k > p.cp; k--) if (col >= L.cps[k]) { p.cp = k; p.deaths = 0; G.sfx('select', p.id); break; }
       p.best = Math.max(p.best, p.x);
+      if (p.og && col > p.safe && this.safeAt(L, col)) p.safe = col;
       if (p.x >= (L.goal + 0.5) * T) {
         p.fin = 1; p.ft = S.time; p.vx = 0; G.sfx('lap', p.id);
         if (S.first < 0) { S.first = S.time; G.sfx('finish'); }

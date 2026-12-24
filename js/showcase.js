@@ -289,7 +289,7 @@ HR.Showcase = {
       return { l: d > 0.1, r: d < -0.1 };
     },
     B9(S, p, def) {
-      const geo = def.geo(), s = geo.sides[p.k];
+      const geo = def.geo(S.N), s = geo.sides[p.k];
       let tu = 0.5, bd = 1e9;
       for (const b of S.b) { const d = geo.ap - (b.x * s.n[0] + b.y * s.n[1]); if (d < bd) { bd = d; tu = ((b.x - s.A[0]) * s.dir[0] + (b.y - s.A[1]) * s.dir[1]) / s.L; } }
       return { l: tu < p.u - 0.03, r: tu > p.u + 0.03 };
