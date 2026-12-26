@@ -199,7 +199,7 @@ body.portrait #rotate { display: flex; }
 .chatform input { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--text); background: rgba(0, 0, 0, .35); border: 2px solid var(--line); border-radius: 4px; padding: 7px 10px; -webkit-user-select: text; user-select: text; touch-action: pan-y; }
 .chatform input:focus { outline: none; border-color: var(--gold); }
 .chatform button { background: rgba(200, 120, 0, .6); border: 0; border-radius: 4px; padding: 0 12px; font-weight: bold; }
-.intro .preview { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 34vh; object-fit: cover; border-radius: 10px; border: 2px solid var(--line); background: #15112a; margin: 0 0 12px; }
+.intro .preview { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 26vh; object-fit: cover; border-radius: 10px; border: 2px solid var(--line); background: #15112a; margin: 0 0 12px; }
 .intro .gcode { color: var(--dim); font-weight: bold; margin: 0 0 6px; }
 .intro .gdesc { font-size: 17px; line-height: 1.5; margin: 0; }
 .intro p { line-height: 1.45; margin: 0; }
@@ -267,3 +267,54 @@ small.via .meh { color: #ffd35a; }
 .netlog .nlbtns { flex-wrap: wrap; }
 .nlbtns button.armed { background: #c0392b; color: #fff; }
 .netlink { margin: 6px 0 0; font-size: 13px; }
+
+/* Bonusrunde, Auszeichnungen */
+.minor { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.bonus { margin: 0 0 8px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 205, 40, .18); border: 1px solid var(--gold); color: var(--gold); font-weight: bold; text-align: center; }
+.awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 6px 0 12px; }
+.award { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 10px 8px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, .05); }
+.award .aicon { font-size: 26px; line-height: 1.1; }
+.award b { color: var(--gold); }
+.award .awho { font-weight: bold; }
+.award small { color: var(--dim); }
+
+.slider { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px; }
+.slider span { flex: 1; text-align: left; font-weight: bold; }
+.slider b { min-width: 56px; text-align: center; }
+
+#emotes { position: fixed; left: calc(50% + 34px); top: max(8px, env(safe-area-inset-top)); z-index: 30; display: flex; gap: 6px; }
+#emotes[hidden], #emotes .erow[hidden] { display: none; }
+#emotes .erow { display: flex; gap: 4px; }
+#emotes button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid rgba(255,255,255,.6); background: rgba(10,12,30,.55); font-size: 22px; padding: 0; touch-action: none; }
+.lookrow { display: flex; align-items: center; gap: 10px; justify-content: center; margin: 6px 0; }
+.lookrow b { min-width: 160px; text-align: center; }
+#lookcv { display: block; width: 160px; height: 180px; margin: 0 auto; }
+
+.team { display: inline-block; margin: 0 6px; padding: 1px 8px; border-radius: 10px; font-size: 13px; font-weight: bold; border: 2px solid #fff; background: rgba(255,255,255,.1); color: #fff; }
+.team.t1 { border-color: #000; background: #000; }
+.players .team { margin-left: auto; }
+.pdot { display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+
+.startrow { margin: 0 0 10px; }
+.pstep.wrap { align-items: flex-start; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.chip, .tab { background: rgba(0, 0, 0, .3); border: 2px solid var(--line); border-radius: 18px; padding: 6px 12px; font-weight: bold; font-size: 14px; }
+.chip.on, .tab.on { border-color: var(--gold); background: rgba(200, 120, 0, .7); }
+.chip:disabled { cursor: default; }
+.chip:disabled:not(.on) { opacity: .5; }
+.chip:focus-visible, .tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.gamelist summary { cursor: pointer; font-weight: bold; padding: 6px 0; }
+.gamelist .games { margin-top: 6px; }
+.gwrap { position: relative; display: flex; min-width: 0; }
+.gwrap .gcard { flex: 1; padding-right: 38px; }
+.fav { position: absolute; top: 4px; right: 4px; width: 34px; height: 34px; background: none; border: 0; font-size: 22px; line-height: 1; color: var(--dim); }
+.fav.on { color: var(--gold); }
+.fav:focus-visible { outline: 2px solid var(--gold); border-radius: 6px; }
+
+.howto { display: block; width: 100%; max-width: 460px; aspect-ratio: 46 / 17; margin: 4px auto 8px; }
+.intro p.goal { font-size: 17px; text-align: center; margin: 0 0 6px; }
+.intro .more summary { cursor: pointer; font-weight: bold; color: var(--dim); padding: 4px 0; }
+
+.locks summary { cursor: pointer; font-weight: bold; padding: 4px 0; }
+.locks ul { margin: 4px 0 8px; padding-left: 20px; line-height: 1.6; }

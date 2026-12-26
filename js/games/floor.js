@@ -65,6 +65,15 @@ HR.AR.define({
     }
   },
 
+  // Geist: lässt die Platte vor dem beobachteten Spieler anbrechen
+  ghostName: 'Platte anknacksen',
+  ghost(S, t) {
+    let i = this.tileAt(t.x + t.lx * 90, t.y + t.ly * 90);
+    if (i < 0 || S.T[i] < 0) i = this.tileAt(t.x, t.y);
+    if (i < 0 || S.T[i] < 0 || S.T[i] >= this.POINT) return false;
+    S.T[i] = this.POINT;
+  },
+
   over(S) { return HR.AR.aliveCount(S) <= HR.AR.need(S); },
   rank(S) { return HR.AR.survival(S); },
   isOut: (S, p) => !p.al,

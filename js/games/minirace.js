@@ -39,7 +39,7 @@ HR.AR.define({
     const T = this.build(tr);
     const deco = [];
     for (let k = 0; k < 26; k++) deco.push([rnd.uniform(-200, 3300), rnd.uniform(-200, 2200), rnd.uniform(40, 150), rnd.randint(0, 3), rnd.uniform(0, 6.28)]);
-    const S = { ti, T, deco, p: players.map(pl => ({ id: pl.id, c: pl.c, x: 0, y: 0, a: 0, v: 0, on: 1, w: 0, idx: 0, lap: 0, prog: 0 })), cx: 0, cy: 0, zm: 1, heat: 0, pause: 0, ready: 0, msg: '', msgT: 0 };
+    const S = { off: rnd.randint(0, 99), starts: 0, ti, T, deco, p: players.map(pl => ({ id: pl.id, c: pl.c, x: 0, y: 0, a: 0, v: 0, on: 1, w: 0, idx: 0, lap: 0, prog: 0 })), cx: 0, cy: 0, zm: 1, heat: 0, pause: 0, ready: 0, msg: '', msgT: 0 };
     this.grid(S, 0);
     S.cx = S.p[0].x; S.cy = S.p[0].y;
     return S;
@@ -48,7 +48,11 @@ HR.AR.define({
   // alle Autos hinter Stützpunkt i0 (in Runde lap0) aufstellen
   grid(S, i0, lap0) {
     const T = S.T, n = T.s.length;
-    S.p.forEach((p, k) => {
+    const m = S.p.length, turn = k => (k + m * 100 - S.off - S.starts) % m;
+    const order = S.p.map((p, k) => k).sort((a, b) => (S.p[a].w - S.p[b].w) || (turn(a) - turn(b)));
+    S.starts++;
+    order.forEach((idx, k) => {
+      const p = S.p[idx];
       const back = 3 + Math.floor(k / 2) * 4, i = (i0 - back + n * 4) % n, a = this.dir(T, i), side = k % 2 ? 1 : -1;
       p.x = T.s[i][0] - Math.sin(a) * 34 * side; p.y = T.s[i][1] + Math.cos(a) * 34 * side;
       p.a = a; p.v = 0; p.on = p.gone ? 0 : 1; p.idx = i;

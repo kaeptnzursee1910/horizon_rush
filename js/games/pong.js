@@ -3,30 +3,35 @@
 
 HR.AR.define({
   code: 'B9', name: 'Pong-Achteck', short: 'Lass keinen Ball durch!',
-  desc: 'Das Spielfeld ist ein Achteck. Jeder verteidigt eine Seite mit seinem Schläger, deine Seite ist immer unten. Freie Seiten sind Wände. Wer einen Ball durchlässt, verliert ein Leben. Mit der Zeit kommen weitere Bälle dazu und die Bälle werden schneller. Je weiter außen der Ball den Schläger trifft, desto schräger fliegt er zurück.',
+  desc: 'Das Spielfeld ist ein Vieleck, meist ein Achteck. Jeder verteidigt eine Seite mit seinem Schläger, deine Seite ist immer unten. Freie Seiten sind Wände. Wer einen Ball durchlässt, verliert ein Leben. Mit der Zeit kommen weitere Bälle dazu und die Bälle werden schneller. Je weiter außen der Ball den Schläger trifft, desto schräger fliegt er zurück.',
   goal: 'Mit 3 Leben möglichst lange durchhalten. Wer als Letzter noch Leben hat, gewinnt.',
   touch: 'Steuerkreuz ◀ ▶ Schläger bewegen', keys: '← → (oder A D) Schläger bewegen',
   btns: [],
   duration: 150, RV: 470, BR: 11, HL: 0.14, LIVES: 3, lerpKeys: ['u'],
 
-  geo() {
-    if (this._geo) return this._geo;
+  // Eckenzahl je Spielerzahl: jeder hat links und rechts gleich viel Wand
+  corners: n => ({ 3: 6, 5: 10, 6: 6, 7: 7 })[n] || 8,
+
+  geo(N) {
+    const all = this._geo || (this._geo = {});
+    if (all[N]) return all[N];
     const sides = [];
-    for (let k = 0; k < 8; k++) {
-      const phi = Math.PI / 2 + k * Math.PI / 4;
+    for (let k = 0; k < N; k++) {
+      const phi = Math.PI / 2 + k * 2 * Math.PI / N;
       const n = [Math.cos(phi), Math.sin(phi)];
-      const A = [this.RV * Math.cos(phi + Math.PI / 8), this.RV * Math.sin(phi + Math.PI / 8)];
-      const B = [this.RV * Math.cos(phi - Math.PI / 8), this.RV * Math.sin(phi - Math.PI / 8)];
+      const A = [this.RV * Math.cos(phi + Math.PI / N), this.RV * Math.sin(phi + Math.PI / N)];
+      const B = [this.RV * Math.cos(phi - Math.PI / N), this.RV * Math.sin(phi - Math.PI / N)];
       const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
       sides.push({ phi, n, A, B, L, dir: [(B[0] - A[0]) / L, (B[1] - A[1]) / L] });
     }
-    return (this._geo = { sides, ap: this.RV * Math.cos(Math.PI / 8) });
+    return (all[N] = { sides, ap: this.RV * Math.cos(Math.PI / N) });
   },
 
   init(players, rnd) {
     const n = players.length;
-    const p = players.map((pl, i) => ({ id: pl.id, c: pl.c, k: Math.round(i * 8 / n) % 8, u: 0.5, l: this.LIVES, al: 1, dt: 0 }));
-    const S = { p, b: [], bid: 1, extra: 0, seed: rnd.randint(1, 1e9) };
+    const N = this.corners(n);
+    const p = players.map((pl, i) => ({ id: pl.id, c: pl.c, k: Math.round(i * N / n) % N, u: 0.5, l: this.LIVES, al: 1, dt: 0 }));
+    const S = { N, p, b: [], bid: 1, extra: 0, seed: rnd.randint(1, 1e9) };
     this.serve(S, rnd.random());
     return S;
   },
@@ -39,7 +44,7 @@ HR.AR.define({
   owner(S, k) { return S.p.find(p => p.k === k && p.al && !p.gone); },
 
   step(S, inp, dt, G) {
-    const { sides, ap } = this.geo(), BR = this.BR, HL = this.HL;
+    const { sides, ap } = this.geo(S.N), BR = this.BR, HL = this.HL;
     for (const p of S.p) {
       if (!p.al) continue;
       const i = inp[p.id];
@@ -53,7 +58,7 @@ HR.AR.define({
       if (b.w > 0) { b.w -= dt; continue; }
       for (let sub = 0; sub < 3; sub++) {
         b.x += b.vx * dt / 3; b.y += b.vy * dt / 3;
-        for (let k = 0; k < 8; k++) {
+        for (let k = 0; k < sides.length; k++) {
           const s = sides[k], d = b.x * s.n[0] + b.y * s.n[1], vn = b.vx * s.n[0] + b.vy * s.n[1];
           if (d < ap - BR || vn <= 0) continue;
           const o = this.owner(S, k);
@@ -103,7 +108,7 @@ HR.AR.define({
   },
 
   draw(g, S, G) {
-    const ST = HR.ST, { sides, ap } = this.geo();
+    const ST = HR.ST, { sides, ap } = this.geo(S.N);
     const me = S.p.find(p => p.id === G.me) || S.p[0];
     const rot = Math.PI / 2 - sides[me.k].phi;
     G.world(g);
@@ -122,7 +127,7 @@ HR.AR.define({
       g.lineTo(s.A[0] + s.dir[0] * b * s.L - s.n[0] * off, s.A[1] + s.dir[1] * b * s.L - s.n[1] * off);
       g.strokeStyle = ST.INK; g.lineWidth = w + 10; g.stroke(); g.strokeStyle = col; g.lineWidth = w; g.stroke();
     };
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < sides.length; k++) {
       const s = sides[k], o = S.p.find(p => p.k === k && !p.gone);
       if (!o || !o.al) { seg(s, 0, 1, 0, 14, '#9a94b0'); continue; }
       g.strokeStyle = G.rgb(o, 0.35); g.lineWidth = 6; g.beginPath(); g.moveTo(s.A[0], s.A[1]); g.lineTo(s.B[0], s.B[1]); g.stroke();

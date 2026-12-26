@@ -186,70 +186,110 @@ HR.Showcase = {
       const d = HR.AR.angDiff(Math.atan2(q[1] - p.y, q[0] - p.x), p.a);
       return { l: d < -0.05, r: d > 0.05, u: 1 };
     },
-    // Wolken: sucht die höchste Wolke, die er im jetzigen Sprung noch erreichen kann, und steuert dorthin, wo sie bei der Landung ist.
-    // Ein gewähltes Ziel behält er, solange es erreichbar bleibt (sonst zappelt er hin und her).
+    // Wolken: probiert viele Zielpunkte aus und rechnet für jeden den Sprung mit der echten Spielphysik voraus
+    // (Schwerkraft, Lenken, Bremsen, wandernde Wolken). Er nimmt den Punkt, an dem er am höchsten sicher landet.
+    // Auch knapp daneben muss die Landung noch klappen, sonst ist ihm der Sprung zu riskant.
     B6(S, p, def) {
       if (!p.al) return {};
-      const SC = HR.Showcase, M = SC.mind || { err: 0, bold: 0.5 }, ROW = def.ROW, Gv = 1750;
-      const vh = p.vh - Gv * SC.lead;
-      const plan = (r, c) => {
-        const top = r * ROW, disc = vh * vh + 2 * Gv * (p.h - top);
-        if (disc < 0 || top < S.cb + 40) return null;
-        const t = (vh + Math.sqrt(disc)) / Gv; if (t <= 0.04) return null;
-        if (c.k === 'g') return S.time + t > 8 ? null : { t, dx: 0 };
-        const dx = ((def.cx(c, S.time + t + SC.lead) - p.x) % 1600 + 2400) % 1600 - 800;
-        return Math.abs(dx) > 440 * Math.max(0, t - 0.1) * (p._tc && p._tc.c === c ? 0.95 : 0.7) + c.w / 2 ? null : { t, dx };
+      const SC = HR.Showcase, M = SC.mind || { err: 0, bold: 0.5 }, ROW = def.ROW, Gv = 1750, DT = 1 / 30;
+      const wrapd = d => ((d % 1600) + 2400) % 1600 - 800;
+      const ctl = (x, vx, X) => { const dx = wrapd(X - x); return Math.abs(dx) < 16 || (Math.sign(dx) === Math.sign(vx) && Math.abs(vx) * 0.26 > Math.abs(dx)) ? 0 : Math.sign(dx); };
+      // Sprung bis zur nächsten Landung nachrechnen: Höhe der Landung (oder -1e6, wenn er abstürzt)
+      const sim = X => {
+        let x = p.x, vx = p.vx, h = p.h, vh = p.vh - Gv * SC.lead, t = S.time + SC.lead;
+        for (let k = 0; k < 75; k++) {
+          const w = ctl(x, vx, X);
+          if (w) vx = U.clamp(vx + w * 2600 * DT, -440, 440); else vx *= Math.pow(0.02, DT);
+          x = ((x + vx * DT) % 1600 + 1600) % 1600;
+          const ph = h; vh -= Gv * DT; h += vh * DT; t += DT;
+          if (vh < 0) for (let r = Math.floor(ph / ROW); r >= Math.max(0, Math.floor(h / ROW)); r--) {
+            const top = r * ROW; if (ph < top || h > top) continue;
+            for (const c of def.row(S, r)) {
+              if (c.k === 'g') { if (t <= 8) return { h: top, s: 0, x }; continue; }
+              if (Math.abs(wrapd(x - def.cx(c, t))) < c.w / 2 + 4) return { h: top, s: c.k === 's' ? 1 : 0, x };
+            }
+          }
+          if (h < S.cb + 40 + (t - S.time) * (35 + S.time * 2.3)) return { h: -1e6 + h, s: 0, x };
+        }
+        return { h: h - 400, s: 0, x };
       };
-      if (!p._k || p._k-- <= 0) {
-        p._k = 5 + Math.floor(Math.random() * 5);
-        let best = null, bs = -1e9;
-        const r0 = Math.max(0, Math.floor(p.h / ROW) - 4), r1 = Math.floor((p.h + Math.max(0, vh) * vh / (2 * Gv)) / ROW);
-        for (let r = r0; r <= r1; r++) def.row(S, r).forEach((c, i) => {
-          const q = plan(r, c); if (!q) return;
-          const sc = r * 100 + (c.k === 's' ? 160 : 0) - Math.abs(q.dx) * 0.08 + (p._tc && p._tc.r === r && p._tc.i === i ? 400 : 0);
-          if (sc > bs) { bs = sc; best = { r, i }; }
-        });
-        if (!best) p._tc = null;
-        else if (!p._tc || p._tc.r !== best.r || p._tc.i !== best.i) p._tc = { r: best.r, i: best.i, c: def.row(S, best.r)[best.i], off: (Math.random() - 0.5) * 0.5 * M.err };
+      if (p.vh > 0 && !(p._pv > 0)) p._k = 0;   // nach jeder Landung sofort neu planen
+      p._pv = p.vh;
+      if (!p._k || p._k-- <= 0 || p._tx == null) {
+        p._k = 6 + Math.floor(Math.random() * 4);
+        let best = null, bs = -Infinity;
+        // Landeplatz bewerten: Höhe, Sprungfeder, und wie nah er dort unter den nächsten Wolken steht (für den nächsten Sprung)
+        const next = q => {
+          if (q.h < -1e5) return 0;
+          const r = Math.round(q.h / ROW); let d = 800;
+          for (let k = 1; k <= 3; k++) for (const c of def.row(S, r + k)) if (c.k !== 'g') d = Math.min(d, Math.max(0, Math.abs(wrapd(q.x - def.cx(c, S.time + 1))) - c.w / 2));
+          return -d * 0.25;
+        };
+        const val = q => q.h + q.s * 500 + next(q);
+        for (let o = -800; o < 800; o += 50) {
+          const X = p.x + o, a = sim(X);
+          if (a.h < -1e5 && best) continue;
+          // Sicherheit: auch 30 px daneben muss es noch gehen (wer mutig ist, prüft weniger streng)
+          const m = 30 - 15 * M.bold, b1 = sim(X - m), b2 = sim(X + m);
+          const sc = Math.min(val(a), val(b1) + 40, val(b2) + 40) - Math.abs(o) * 0.02;
+          if (sc > bs) { bs = sc; best = X; }
+        }
+        p._tx = best + (Math.random() - 0.5) * 120 * M.err;
       }
-      if (!p._tc) return {};
-      const c = def.row(S, p._tc.r)[p._tc.i], q = c && plan(p._tc.r, c);
-      if (!q) { p._k = 0; return {}; }
-      const dx = q.dx + (c.w || 0) * p._tc.off;
-      p._tx = p.x + dx;
-      // loslassen, wenn er mit dem Schwung ohnehin ankommt (das Bremsen trägt ihn noch ein Stück)
-      if (Math.abs(dx) < 16 || (Math.sign(dx) === Math.sign(p.vx) && Math.abs(p.vx) * 0.26 > Math.abs(dx))) return {};
-      return dx > 0 ? { r: 1 } : { l: 1 };
+      const w = ctl(p.x, p.vx, p._tx);
+      return w > 0 ? { r: 1 } : w < 0 ? { l: 1 } : {};
     },
-    // Tunnel: plant für den Ring, der nach seiner Reaktionszeit als Nächstes kommt, und schaut dabei schon auf den übernächsten
+    // Tunnel: plant wie ein Mensch, der die Ringe von Weitem kommen sieht, einen Weg durch die nächsten Ringe.
+    // Für jeden Ring nimmt er eine Stelle in einer Lücke, die er von der vorigen Stelle aus rechtzeitig erreicht,
+    // mit möglichst viel Abstand zum Rand (dynamische Planung). Gesteuert wird zur Stelle im nächsten Ring.
     B7(S, p, def) {
       if (!p.al) return {};
-      const SC = HR.Showcase, M = SC.mind || { err: 0 }, K = def.K, sw = Math.PI * 2 / K, D = HR.AR.angDiff;
+      const SC = HR.Showcase, M = SC.mind || { err: 0, bold: 0.5 }, K = def.K, sw = Math.PI * 2 / K, D = HR.AR.angDiff, V = 3.5;
       const z = S.z + S.sp * SC.lead, j = Math.max(0, Math.floor((z - def.Z0) / def.GAP) + 1);
-      const r = def.ring(S, j), r2 = def.ring(S, j + 1), tr = (def.ringZ(j) - z) / S.sp;
-      const gaps = R => { const o = []; for (let k = 0; k < K; k++) if (!R.b[k]) o.push((k + 0.5) * sw); return o; };
-      const g1 = gaps(r), g2 = gaps(r2);
-      let best = null, bs = 1e9;
-      for (const a of g1) {
-        const d = D(a, p.a);
-        // in der Lücke darf er nicht am Rand kleben: nur Sektoren, deren Nachbarn auch frei sind, zählen voll
-        const k = Math.floor(a / sw);
-        let clr = 0; while (clr < 3 && !r.b[(k + clr + 1) % K] && !r.b[(k - clr - 1 + K * 4) % K]) clr++;
-        const edge = 3 - clr;
-        const late = Math.abs(d) > 3.5 * Math.max(0, tr - 0.05) ? 6 : 0;
-        const nxt = Math.min(...g2.map(b => Math.abs(D(b, a))));
-        const sc = Math.abs(d) + edge * 0.45 + late + nxt * 0.3;
-        if (sc < bs) { bs = sc; best = d; }
+      let a0 = p.a;
+      if (SC.now && SC.pend) a0 = SC.now.a + V * (SC.pend.l - SC.pend.r);   // dort steht er, wenn die gedrückten Tasten angekommen sind
+      const N = [2, 2, 3][U.clamp(Game.diff | 0, 0, 2)], lay = [];   // Leicht und Normal planen 2 Ringe voraus, Schwer 3
+      for (let k = 0; k < N; k++) {
+        const R = def.ring(S, j + k), t = Math.max(0.02, (def.ringZ(j + k) - z) / Math.max(1, S.sp + 0.42 * k * def.GAP / S.sp));
+        const c = [];
+        for (let s = 0; s < K; s++) {
+          if (R.b[s]) continue;
+          for (const f of [0.2, 0.5, 0.8]) {
+            const a = (s + f) * sw;
+            // Abstand zum nächsten gesperrten Sektor
+            let m = 9;
+            for (let q = 1; q <= 3; q++) { if (R.b[(s + q) % K]) { m = Math.min(m, (q - f) * sw); break; } }
+            for (let q = 1; q <= 3; q++) { if (R.b[(s - q + K) % K]) { m = Math.min(m, (q - 1 + f) * sw); break; } }
+            c.push({ a, m, t, cost: Infinity, from: -1 });
+          }
+        }
+        lay.push(c);
       }
-      if (best == null) return {};
-      // genaue Vorhersage: wo er steht, wenn die schon gedrückten Tasten angekommen sind
-      if (SC.now && SC.pend) best += p.a - (SC.now.a + 3.5 * (SC.pend.l - SC.pend.r));
-      p._e = p._e != null && Math.random() > 0.02 ? p._e : (Math.random() - 0.5) * sw * 0.6 * M.err;
-      const d = best + p._e;
-      return { l: d > 0.16, r: d < -0.16 };
+      // schwächere Gegner schätzen zu knapp, ob sie die nächste Lücke noch schaffen
+      const F = [1.12, 1.04, 0.96][U.clamp(Game.diff | 0, 0, 2)];
+      const pen = m => (m < 0.1 ? 3 : 0) + Math.max(0, 0.35 - m) * 2;
+      for (const c of lay[0]) { if (Math.abs(D(c.a, a0)) <= V * c.t * F) c.cost = pen(c.m) + Math.abs(D(c.a, a0)) * 0.05; }
+      for (let k = 1; k < N; k++) for (const c of lay[k]) {
+        for (let i = 0; i < lay[k - 1].length; i++) {
+          const b = lay[k - 1][i]; if (b.cost === Infinity) continue;
+          const mv = Math.abs(D(c.a, b.a)); if (mv > V * (c.t - b.t) * F) continue;
+          const v = b.cost + pen(c.m) * (1 - k * 0.15) + mv * 0.05;
+          if (v < c.cost) { c.cost = v; c.from = i; }
+        }
+      }
+      // bestes Ende suchen und zum ersten Ring zurückverfolgen
+      let k = N - 1, best = null;
+      while (k >= 0 && !best) { for (const c of lay[k]) if (c.cost < Infinity && (!best || c.cost < best.cost)) best = c; if (!best) k--; }
+      let target;
+      if (best) { let c = best; for (let q = k; q > 0; q--) c = lay[q - 1][c.from]; target = c.a; }
+      else { let bm = 1e9; for (const c of lay[0]) { const d = Math.abs(D(c.a, a0)); if (d < bm) { bm = d; target = c.a; } } }
+      if (target == null) return {};
+      p._e = p._e != null && Math.random() > 0.03 ? p._e : (Math.random() - 0.5) * sw * 1.4 * M.err;
+      const d = D(target, a0) + p._e;
+      return { l: d > 0.1, r: d < -0.1 };
     },
     B9(S, p, def) {
-      const geo = def.geo(), s = geo.sides[p.k];
+      const geo = def.geo(S.N), s = geo.sides[p.k];
       let tu = 0.5, bd = 1e9;
       for (const b of S.b) { const d = geo.ap - (b.x * s.n[0] + b.y * s.n[1]); if (d < bd) { bd = d; tu = ((b.x - s.A[0]) * s.dir[0] + (b.y - s.A[1]) * s.dir[1]) / s.L; } }
       return { l: tu < p.u - 0.03, r: tu > p.u + 0.03 };
@@ -293,7 +333,7 @@ HR.Showcase = {
     C2(S, p, def) {
       if (!p.al) return {};
       const SC = HR.Showcase, M = SC.mind || { err: 0 }, lead = SC.lead;
-      const pa = Math.atan2(p.y - 520, p.x - 800), d = Math.max(1, Math.hypot(p.x - 800, p.y - 520)), w = 26 / d, sp = Math.max(0.3, S.sp || 1);
+      const pa = Math.atan2(p.y - 520, p.x - 800), d = Math.max(1, Math.hypot(p.x - 800, p.y - 520)), w = (def.halfW(d) + 2) / d, sp = Math.max(0.3, S.sp || 1);
       let tmin = 9;
       for (const l of S.L) {
         let gap = ((pa - l.a) * (S.dir || 1)) % 6.283; if (gap < 0) gap += 6.283;
@@ -361,11 +401,19 @@ HR.Showcase = {
       const tx = U.clamp(h.x + Math.cos(ang) * R, 170, 1430), ty = U.clamp(h.y + Math.sin(ang) * R * 0.75, 180, 840);
       return SC.toward(p.x, p.y, tx, ty, 30);
     },
-    // Schneeball: weicht anfliegenden Bällen aus, dreht sich zum Gegner (8 Richtungen), wirft erst, wenn die Linie passt,
-    // und formt neue Bälle, wenn keine mehr da sind
-    C5(S, p) {
+    // Schneeball: weicht anfliegenden Bällen aus. Zum Werfen rechnet er für alle 8 Richtungen den Flug des Balls voraus,
+    // samt Deckung im Weg und der Laufrichtung der Gegner (er wirft dorthin, wo sie gleich sind). Trifft keine Richtung,
+    // läuft er auf eine freie Wurflinie zum nächsten Gegner. Ohne Bälle formt er neue, am liebsten hinter Deckung.
+    C5(S, p, def) {
       if (p.fz > 0 || p.mk > 0) return {};
-      const SC = HR.Showcase, M = SC.mind || { err: 0, bold: 0.5 };
+      const SC = HR.Showcase, M = SC.mind || { err: 0, bold: 0.5 }, SP = 950, R = (def.PR || 24) + 10;
+      // Laufrichtung der anderen schätzen (aus ihren letzten Positionen)
+      const mem = M.c5 || (M.c5 = {});
+      for (const q of S.p) {
+        const m = mem[q.id];
+        if (m && S.time > m.t) { const k = Math.min(1, (S.time - m.t) * 8); m.vx += ((q.x - m.x) / (S.time - m.t) - m.vx) * k; m.vy += ((q.y - m.y) / (S.time - m.t) - m.vy) * k; m.x = q.x; m.y = q.y; m.t = S.time; }
+        else if (!m) mem[q.id] = { x: q.x, y: q.y, vx: 0, vy: 0, t: S.time };
+      }
       // Ausweichen
       for (const b of S.b) {
         if (b.o === p.id || b.vx == null) continue;
@@ -374,25 +422,57 @@ HR.Showcase = {
         const side = (rx * -b.vy + ry * b.vx) / sp;
         if (Math.abs(side) < 40 && Math.random() < 0.85 - M.err) { const s = side >= 0 ? 1 : -1; return SC.toward(0, 0, -b.vy / sp * s, b.vx / sp * s, 0.1); }
       }
-      if (!p.am) { p._f = 0; return Math.random() < 0.5 ? { a: 1 } : {}; }
+      const foes = S.p.filter(q => q !== p && !q.gone && q.fz <= 0 && q.iv <= 0);
+      // Ball in Richtung (dx, dy) nachrechnen: wen trifft er (Gegner laufen dabei weiter wie bisher)?
+      const shot = (dx, dy) => {
+        let x = p.x + dx * 30, y = p.y - 10 + dy * 30;
+        for (let t = 0; t < 0.75; t += 1 / 60) {
+          x += dx * SP / 60; y += dy * SP / 60;
+          if (def.block(S, x, y + 10, 6) || x < 70 || x > 1530 || y < 90 || y > 930) return null;
+          for (const q of foes) {
+            const m = mem[q.id], k = 0.75 + M.err;   // er schätzt die Bewegung nicht ganz genau
+            const qx = q.x + (m ? m.vx * t * k : 0), qy = q.y + (m ? m.vy * t * k : 0);
+            if (Math.hypot(qx - x, qy - 10 - y) < R - 6) return q;
+          }
+        }
+        return null;
+      };
+      const D8 = []; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, x = Math.round(Math.cos(a)), y = Math.round(Math.sin(a)), n = Math.hypot(x, y); D8.push([x / n, y / n, x, y]); }
+      if (p.am > 0 && p.cd <= 0) {
+        for (const [dx, dy, ix, iy] of D8) {
+          if (!shot(dx, dy)) continue;
+          const facing = Math.abs(p.lx - dx) < 0.2 && Math.abs(p.ly - dy) < 0.2;
+          if (facing) return { a: 1 };
+          // erst umdrehen (Richtung kurz antippen), dann werfen
+          return { l: ix < 0, r: ix > 0, u: iy < 0, d: iy > 0 };
+        }
+      }
+      // keine Bälle mehr: neue formen (nicht, wenn gerade jemand ganz nah ist und werfen kann)
+      if (!p.am) {
+        const near = S.p.some(q => q !== p && !q.gone && q.fz <= 0 && q.am > 0 && Math.hypot(q.x - p.x, q.y - p.y) < 260);
+        if (!near || Math.random() < 0.02 + M.bold * 0.03) return { a: 1 };
+      }
+      // auf eine freie Wurflinie zum nächsten Gegner laufen
       let t = null, td = 1e9;
-      for (const q of S.p) if (q !== p && !q.gone && q.fz <= 0 && q.iv <= 0) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < td) { td = d; t = q; } }
+      for (const q of foes) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < td) { td = d; t = q; } }
       if (!t) for (const q of S.p) if (q !== p && !q.gone) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < td) { td = d; t = q; } }
       if (!t) return {};
-      if (td > 560 - 120 * M.bold) return SC.toward(p.x, p.y, t.x, t.y, 10);
-      const ang = Math.atan2(t.y - p.y, t.x - p.x), q = Math.round(ang / (Math.PI / 4)), diff = ang - q * Math.PI / 4;
-      const qx = Math.round(Math.cos(q * Math.PI / 4)), qy = Math.round(Math.sin(q * Math.PI / 4));
-      const off = Math.abs(Math.sin(diff)) * td;
-      if (off < 32 + M.err * 14) {
-        // erst umdrehen (Richtung kurz antippen), dann werfen
-        const facing = Math.abs(p.lx - qx / Math.hypot(qx, qy)) < 0.2 && Math.abs(p.ly - qy / Math.hypot(qx, qy)) < 0.2;
-        if (!facing) return { l: qx < 0, r: qx > 0, u: qy < 0, d: qy > 0 };
-        p._f = (p._f || 0) + 1;
-        return p._f % 10 < 5 && p.cd <= 0 ? { a: 1 } : {};
+      if (!p._sp || S.time > p._spT || p._spId !== t.id) {
+        let best = null, bs = 1e9;
+        const want = 300 - 80 * M.bold;
+        for (const [dx, dy] of D8) for (const r of [want - 80, want, want + 90]) {
+          const x = t.x - dx * r, y = t.y - dy * r;
+          if (x < 100 || x > 1500 || y < 120 || y > 890 || def.block(S, x, y, def.PR + 6)) continue;
+          let free = true;
+          for (let s = 0.15; s < 1 && free; s += 0.1) if (def.block(S, x + (t.x - x) * s, y + (t.y - y) * s, 8)) free = false;
+          if (!free) continue;
+          const c = Math.hypot(x - p.x, y - p.y);
+          if (c < bs) { bs = c; best = [x, y]; }
+        }
+        p._sp = best; p._spId = t.id; p._spT = S.time + 0.5 + Math.random() * 0.4;
       }
-      // seitlich auf eine Wurflinie gehen
-      const px = -Math.sin(q * Math.PI / 4) * Math.sign(diff), py = Math.cos(q * Math.PI / 4) * Math.sign(diff);
-      return SC.toward(0, 0, -px, -py, 0.1);
+      if (!p._sp) return SC.toward(p.x, p.y, t.x, t.y, 10);
+      return SC.toward(p.x, p.y, p._sp[0], p._sp[1], 12);
     },
     // Gedächtnis: merkt sich die Folge mit kleinen Fehlern (je länger die Folge, desto eher), läuft hin und stampft erst,
     // wenn er sicher auf dem Feld steht

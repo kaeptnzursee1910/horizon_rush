@@ -16,12 +16,12 @@ HR.AR.define({
     return S;
   },
 
-  // Inhalt: 0 leer, 1-3 Münzen, 8 Truhe, -1 Bombe (nur der Gastgeber kennt ihn)
+  // Inhalt: 0 leer, 1-3 Münzen, 6 Truhe, -1 Bombe (nur der Gastgeber kennt ihn)
   addMound(S, rnd) {
     let x, y, ok, tries = 0;
     do { x = rnd.uniform(170, 1430); y = rnd.uniform(230, 860); ok = S.m.every(m => Math.hypot(m.x - x, m.y - y) > 110); } while (!ok && ++tries < 40);
-    const r = rnd.random(), c = r < 0.12 ? 8 : r < 0.32 ? -1 : r < 0.42 ? 0 : 1 + Math.floor(rnd.random() * 3);
-    S.m.push({ i: S.mid++, x: Math.round(x), y: Math.round(y), c, sp: c === 8 ? 1 : c >= 3 && rnd.random() < 0.5 ? 1 : 0, d: 0 });
+    const r = rnd.random(), c = r < 0.12 ? 6 : r < 0.28 ? -1 : r < 0.36 ? 0 : 1 + Math.floor(rnd.random() * 3);
+    S.m.push({ i: S.mid++, x: Math.round(x), y: Math.round(y), c, sp: c === 6 ? 1 : c >= 3 && rnd.random() < 0.5 ? 1 : 0, d: 0 });
   },
 
   step(S, inp, dt, G) {
@@ -43,7 +43,7 @@ HR.AR.define({
             p.st = 1.4; G.sfx('crash'); S.fx.push([m.x, m.y, S.time, 1]);
             const lose = Math.min(p.sc, 3); p.sc -= lose;
             for (let k = 0; k < lose; k++) { const a = rnd.uniform(0, 6.28), r = rnd.uniform(70, 150); S.drops.push({ i: S.did++, x: U.clamp(m.x + Math.cos(a) * r, 120, 1480), y: U.clamp(m.y + Math.sin(a) * r, 180, 900), t: S.time }); }
-          } else { p.sc += m.c; if (m.c) { G.sfx(m.c === 8 ? 'lap' : 'select', p.id); S.fx.push([m.x, m.y, S.time, 0, m.c]); } }
+          } else { p.sc += m.c; if (m.c) { G.sfx(m.c === 6 ? 'lap' : 'select', p.id); S.fx.push([m.x, m.y, S.time, 0, m.c]); } }
           m.r = m.c; // aufgedeckt
         }
       } else p.dg = 0;
@@ -80,7 +80,7 @@ HR.AR.define({
     for (const m of S.m) items.push([m.y, () => {
       if (m.d > 0) {
         g.beginPath(); g.ellipse(m.x, m.y + 6, 44, 18, 0, 0, 7); HR.ST.fill(g, '#b88d4a', 4);
-        if (m.r === 8) { HR.ST.rrect(g, m.x - 22, m.y - 16, 44, 28, 6); HR.ST.fill(g, '#9a5a2a', 4); g.fillStyle = '#ffd23c'; g.fillRect(m.x - 22, m.y - 8, 44, 6); }
+        if (m.r === 6) { HR.ST.rrect(g, m.x - 22, m.y - 16, 44, 28, 6); HR.ST.fill(g, '#9a5a2a', 4); g.fillStyle = '#ffd23c'; g.fillRect(m.x - 22, m.y - 8, 44, 6); }
         return;
       }
       HR.ST.shadow(g, m.x, m.y + 18, 54, 12);

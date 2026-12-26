@@ -1,4 +1,4 @@
-// Horizon Rush – Eingabe: Tastatur und Touch
+// Horizon Rush – Eingabe: Tastatur, Touch und Gamepad (Xbox, PlayStation, Switch Pro und andere Standard-Controller)
 'use strict';
 
 HR.Input = {
@@ -23,6 +23,7 @@ HR.Input = {
       if (e.code.startsWith('Arrow') || /^Key[WASD]$/.test(e.code)) this.touchMode = false;
     });
     window.addEventListener('keyup', e => this.keys.delete(e.code));
+    window.addEventListener('gamepadconnected', () => { this.touchMode = false; if (typeof UI !== 'undefined' && UI.toast) UI.toast('Controller verbunden: Stick oder Steuerkreuz bewegen, A Aktion/Gas, B zweite Aktion/Bremse, Start Pause'); });
     window.addEventListener('blur', () => { this.keys.clear(); this.pointers.clear(); });
 
     const pos = e => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
@@ -69,7 +70,7 @@ HR.Input = {
       const side = views.length > 1 && views[1].x > 0;
       B.push({ player: -1, action: 'pause', x: W / 2, y: side ? H - 34 : 30, r: 22, label: 'II' });
     }
-    this.buttons = B;
+    this.buttons = this.mirror(B, views.length === 1 ? W : 0);
   },
 
   // Party-Spiele wie ein Controller: links das Steuerkreuz, rechts die Aktionstasten, oben die Pause
@@ -81,7 +82,13 @@ HR.Input = {
     const pos = [[W - m - r * 1.1, H - m - r * 1.1], [W - m - r * 3.3, H - m - r * 2.0], [W - m - r * 1.1, H - m - r * 3.4]];
     btns.slice(0, 3).forEach(([action, label], j) => B.push({ player: 0, action, x: pos[j][0], y: pos[j][1], r: r * (j ? 0.95 : 1.1), label, k: j }));
     B.push({ player: -1, action: 'pause', x: W / 2, y: 30, r: 22, label: 'II' });
-    this.buttons = B;
+    this.buttons = this.mirror(B, W);
+  },
+
+  // Linkshänder: Steuerkreuz rechts, Aktionstasten links
+  mirror(B, W) {
+    if (W && typeof Game !== 'undefined' && Game.settings.lefty) for (const b of B) if (b.action !== 'pause') b.x = W - b.x;
+    return B;
   },
 
   // Richtungen, die ein Finger auf dem Steuerkreuz drückt (auch schräg)
@@ -117,11 +124,70 @@ HR.Input = {
         else if (this._hit(b, p)) c[b.action] = true;
       }
     }
+    // Gamepad: im Splitscreen hat jeder Spieler seinen eigenen, sonst steuert jeder angeschlossene Controller Spieler 1
+    const pads = this.splitKeys ? [this.pads[i]] : this.pads;
+    for (const g of pads) {
+      if (!g) continue;
+      c.left = c.left || g.left; c.right = c.right || g.right;
+      // Rennen: A oder rechter Trigger = Gas, B oder linker Trigger = Bremse; Party-Spiele: A und B sind die Aktionstasten
+      c.gas = c.gas || g.up || g.rt || (!this.actKeys && g.a);
+      c.brake = c.brake || g.down || g.lt || (!this.actKeys && (g.b || g.x));
+      if (this.actKeys) { c.act = c.act || g.a || g.rb; c.act2 = c.act2 || g.b || g.x || g.lb; }
+    }
     if (this.taps.length) {
       for (const b of this.taps) if (b.player === i) c[b.action] = true;
       this.taps = this.taps.filter(b => b.player !== i);
     }
     return c;
+  },
+
+  // ---------- Gamepad ----------
+  pads: [],
+  padPrev: [],
+  padRepeat: 0,
+  readPads() {
+    const list = navigator.getGamepads ? navigator.getGamepads() : [];
+    const out = [];
+    for (const gp of list) {
+      if (!gp || !gp.connected) continue;
+      const b = k => !!(gp.buttons[k] && (gp.buttons[k].pressed || gp.buttons[k].value > 0.5));
+      const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, DZ = 0.45;
+      out.push({ left: b(14) || ax < -DZ, right: b(15) || ax > DZ, up: b(12) || ay < -DZ, down: b(13) || ay > DZ,
+        a: b(0), b: b(1), x: b(2), y: b(3), lb: b(4), rb: b(5), lt: b(6), rt: b(7), back: b(8), start: b(9) });
+    }
+    return out;
+  },
+  // jedes Bild: Controller lesen; im Menü steuern sie die Auswahl wie die Pfeiltasten (A wählt, B zurück, Start Pause)
+  pollPads(dt) {
+    const pads = this.readPads();
+    this.pads = pads;
+    if (!pads.length) { this.padPrev = []; return; }
+    const any = k => pads.some(g => g[k]), was = k => this.padPrev.some(g => g[k]);
+    const edge = k => any(k) && !was(k);
+    if (pads.some(g => Object.values(g).some(Boolean))) this.touchMode = false;
+    const key = code => {
+      const el = document.activeElement;
+      const e = { code, key: code, target: el || document.body, repeat: false, preventDefault() { }, stopPropagation() { } };
+      return this.onKey && this.onKey(e);
+    };
+    const menu = typeof UI !== 'undefined' && UI.visible && UI.visible();
+    if (menu) {
+      // Richtungen mit Wiederholung beim Festhalten
+      const dirs = [['up', 'ArrowUp'], ['down', 'ArrowDown'], ['left', 'ArrowLeft'], ['right', 'ArrowRight']];
+      const held = dirs.find(([k]) => any(k));
+      if (held && !was(held[0])) { key(held[1]); this.padRepeat = 0.45; }
+      else if (held) { this.padRepeat -= dt; if (this.padRepeat <= 0) { key(held[1]); this.padRepeat = 0.12; } }
+      if (edge('a')) {
+        if (!key('Enter')) { const el = document.activeElement; if (el && el.tagName === 'BUTTON' && !el.disabled && UI.el.contains(el)) el.click(); else { const f = UI.el.querySelector('button:not([disabled])'); if (f) f.focus(); } }
+      }
+      if (edge('b')) key('Escape');
+      if (edge('start')) key('Escape');
+    } else {
+      if (edge('start') || edge('back')) key('Escape');
+      if (edge('a') && !this.actKeys) key('Enter');
+      if (edge('y') && HR.Party.P && !HR.Party.P.solo) HR.Party.sendEmote(4);
+    }
+    this.padPrev = pads;
   },
 
   pressed(b) {

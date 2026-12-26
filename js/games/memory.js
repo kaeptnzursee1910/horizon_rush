@@ -3,7 +3,7 @@
 
 HR.AR.define({
   code: 'C6', name: 'Gedächtnis-Felder', short: 'Merk dir die Reihenfolge!',
-  desc: 'Auf einem Raster aus 16 Feldern leuchten nacheinander einige Felder auf. Danach musst du genau diese Felder in derselben Reihenfolge abstampfen, bevor die Zeit abläuft. Wer auf ein falsches Feld stampft, fällt durch. Jede Runde kommt ein Feld dazu.',
+  desc: 'Auf einem Raster aus 16 Feldern leuchten nacheinander einige Felder auf. Danach musst du genau diese Felder in derselben Reihenfolge abstampfen, bevor die Zeit abläuft. Du hast zwei Leben: Beim ersten falschen Feld oder wenn die Zeit abläuft, verlierst du eines, beim zweiten fällst du durch. Während gestampft wird, siehst du die anderen nicht. Jede Runde kommt ein Feld dazu.',
   goal: 'Am längsten fehlerfrei bleiben. Wer zuletzt übrig ist, gewinnt.',
   touch: 'Steuerkreuz laufen, rechts STAMPFEN', keys: 'Pfeiltasten laufen, Leertaste stampfen',
   btns: [['act', 'STAMPFEN']],
@@ -16,7 +16,7 @@ HR.AR.define({
 
   init(players, rnd) {
     const n = players.length;
-    const S = { ph: 'wait', tm: 1.5, rd: 0, n: 2, seq: [], cur: -1, bad: -1, p: players.map((pl, i) => { const a = i / n * 6.283; return { id: pl.id, c: pl.c, x: 800 + Math.cos(a) * 520, y: 520 + Math.sin(a) * 340, al: 1, dt: 0, pg: 0, ok: 0, fl: 0, ft: -1, lx: 0, ly: 1 }; }) };
+    const S = { ph: 'wait', tm: 1.5, rd: 0, n: 2, seq: [], cur: -1, bad: -1, p: players.map((pl, i) => { const a = i / n * 6.283; return { id: pl.id, c: pl.c, x: 800 + Math.cos(a) * 520, y: 520 + Math.sin(a) * 340, al: 1, hp: 2, dt: 0, pg: 0, ok: 0, fl: 0, ft: -1, lx: 0, ly: 1 }; }) };
     return S;
   },
 
@@ -59,23 +59,28 @@ HR.AR.define({
         else this.fail(S, p, G);
       }
     }
-    HR.ST.separate(S.p.filter(p => p.al && !p.gone), 24);
+    if (S.ph !== 'go') HR.ST.separate(S.p.filter(p => p.al && !p.gone), 24);
   },
 
-  fail(S, p, G) { p.al = 0; p.dt = S.time; p.fl = 0; G.sfx('crash'); },
+  // erster Fehler kostet ein Leben (Folge von vorn), der zweite wirft raus
+  fail(S, p, G) {
+    G.sfx('crash');
+    if (--p.hp > 0) { p.pg = 0; return; }
+    p.al = 0; p.dt = S.time; p.fl = 0;
+  },
 
   over(S) { return HR.AR.aliveCount(S) <= HR.AR.need(S) || S.rd > 12; },
   rank(S) { return HR.AR.survival(S, p => p.pg); },
   isOut: (S, p) => !p.al,
   spot: (S, p) => [p.x, p.y],
   kill(S, p) { p.al = 0; p.dt = S.time; },
-  status: (S, p) => p.ok ? '✓' : S.ph === 'go' && p.al ? p.pg + '/' + S.n : '',
+  status: (S, p) => (p.al ? '♥'.repeat(p.hp) : '') + (p.ok ? ' ✓' : ''),
 
   pack(S) { return { t: +S.time.toFixed(3), ph: S.ph, tm: +S.tm.toFixed(2), lim: S.lim || 1, rd: S.rd, n: S.n, cur: S.cur,
-    p: S.p.map(p => ({ x: Math.round(p.x), y: Math.round(p.y), al: p.al, dt: p.dt, pg: p.pg, ok: p.ok, fl: +p.fl.toFixed(2), ft: p.ft, lx: +p.lx.toFixed(2), ly: +p.ly.toFixed(2), g: p.gone ? 1 : 0 })) }; },
+    p: S.p.map(p => ({ x: Math.round(p.x), y: Math.round(p.y), al: p.al, hp: p.hp, dt: p.dt, pg: p.pg, ok: p.ok, fl: +p.fl.toFixed(2), ft: p.ft, lx: +p.lx.toFixed(2), ly: +p.ly.toFixed(2), g: p.gone ? 1 : 0 })) }; },
   unpack(S, d) {
     S.time = d.t; S.ph = d.ph; S.tm = d.tm; S.lim = d.lim; S.rd = d.rd; S.n = d.n; S.cur = d.cur;
-    d.p.forEach((q, i) => { const p = S.p[i]; Object.assign(p, { x: q.x, y: q.y, al: q.al, dt: q.dt, pg: q.pg, ok: q.ok, fl: q.fl, ft: q.ft, lx: q.lx, ly: q.ly, gone: q.g }); });
+    d.p.forEach((q, i) => { const p = S.p[i]; Object.assign(p, { x: q.x, y: q.y, al: q.al, hp: q.hp, dt: q.dt, pg: q.pg, ok: q.ok, fl: q.fl, ft: q.ft, lx: q.lx, ly: q.ly, gone: q.g }); });
   },
 
   draw(g, S, G) {
@@ -98,7 +103,8 @@ HR.AR.define({
       // eigener Fehltritt
       if (me && !me.al && me.ft === i) HR.ST.text(g, '✕', x, y, 90, '#ff4d5e');
     }
-    for (const p of S.p.filter(p => !p.gone).sort((a, b) => a.y - b.y)) {
+    const hide = S.ph === 'go' && me && me.al;
+    for (const p of S.p.filter(p => !p.gone && (!hide || p === me)).sort((a, b) => a.y - b.y)) {
       if (!p.al) { if (p.fl < 1) G.fig(g, p, p.x, p.y - 12 + p.fl * 60, 26 * (1 - p.fl * 0.6), { dead: true, alpha: 1 - p.fl, noMark: true, noShadow: true }); continue; }
       G.fig(g, p, p.x, p.y - 14, 26, { look: [p.lx, p.ly] });
       if (p.ok) HR.ST.text(g, '✓', p.x + 26, p.y - 46, 30, '#7cff8a');

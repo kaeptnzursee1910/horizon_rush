@@ -90,8 +90,8 @@ HR.Race = class {
   drivePlayer(c, inp, dt) {
     const seg = this.track.segAt(this.mod(c.dist));
     const sp = c.speed / HR.MAXSPEED;
-    const dx = dt * c.steer * Math.min(1, sp * 1.5);
-    const mul = this.rules ? this.rules.speedMul(this, c) : 1, maxS = c.maxSpeed * mul;
+    const dx = dt * c.steer * Math.min(1, Math.abs(sp) * 1.5);
+    const mul = (this.rules ? this.rules.speedMul(this, c) : 1) * this.draft(c, dt) * this.catchUp(c), maxS = c.maxSpeed * mul;
     c.lean = 0;
     if (c.spinT > 0) {
       // ins Schleudern geraten: keine Kontrolle, Auto wackelt
@@ -103,8 +103,13 @@ HR.Race = class {
     else if (inp.right) { c.x += dx; c.lean = 1; }
     c.x -= dt * 2 * sp * sp * seg.curve * HR.CENTRIFUGAL * c.grip;
     if (inp.up) c.speed += c.accel * (mul > 1 ? mul * mul : 1) * (1 - 0.55 * c.speed / maxS) * dt;
-    else if (inp.down) c.speed -= HR.MAXSPEED * 0.9 * dt;
-    else c.speed -= HR.MAXSPEED * 0.18 * dt;
+    else if (inp.down) {
+      // bremsen; wer im Stand weiter bremst, fährt nach kurzem Zögern rückwärts
+      if (c.speed > 0) { c.speed = Math.max(0, c.speed - HR.MAXSPEED * 0.9 * dt); c.revT = 0; }
+      else if ((c.revT = (c.revT || 0) + dt) > 0.3 && !(c.spinT > 0)) c.speed -= c.accel * 0.7 * dt;
+    } else c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), HR.MAXSPEED * 0.18 * dt);
+    if (inp.up && c.speed < 0) c.speed += HR.MAXSPEED * 0.9 * dt;
+    if (!inp.down) c.revT = 0;
     c.braking = !!inp.down;
     c.offroad = Math.abs(c.x) > 1.0;
     if (c.offroad) {
@@ -122,8 +127,27 @@ HR.Race = class {
     }
     this.collideCars(c);
     c.x = U.clamp(c.x, -2.6, 2.6);
-    c.speed = mul < 1 && c.speed > maxS ? Math.max(maxS, c.speed - HR.MAXSPEED * 1.2 * dt) : U.clamp(c.speed, 0, maxS);
+    c.speed = mul < 1 && c.speed > maxS ? Math.max(maxS, c.speed - HR.MAXSPEED * 1.2 * dt) : U.clamp(c.speed, -HR.MAXSPEED * 0.18, maxS);
     c.dist += c.speed * dt;
+  }
+
+  // Windschatten: kurz hinter einem anderen Auto fahren gibt Schub
+  draft(c, dt) {
+    let behind = false;
+    if (c.speed > c.maxSpeed * 0.5) for (const o of this.cars) {
+      if (o === c || o.out) continue;
+      const dz = this.mod(o.dist - c.dist);
+      if (dz > HR.CAR_LEN && dz < HR.CAR_LEN * 7 && Math.abs(o.x - c.x) < 0.35) { behind = true; break; }
+    }
+    c.draftT = U.clamp((c.draftT || 0) + (behind ? dt : -dt * 2), 0, 1);
+    return 1 + 0.08 * c.draftT;
+  }
+
+  // Aufholhilfe für Menschen: je weiter hinter dem Ersten, desto etwas mehr Tempo (höchstens 10 %)
+  catchUp(c) {
+    let lead = c.dist;
+    for (const o of this.cars) if (!o.out && !o.gone && o.dist > lead) lead = o.dist;
+    return 1 + U.clamp(((lead - c.dist) / this.track.length - 0.03) * 0.8, 0, 0.1);
   }
 
   collideCars(c) {
@@ -133,9 +157,11 @@ HR.Race = class {
       const dz = this.mod(o.dist - c.dist);
       if (dz < HR.CAR_LEN && Math.abs(o.x - c.x) < HR.CAR_W / HR.ROADW * 0.8 && c.speed > o.speed) {
         if (c.pid != null && c.crashCd <= 0) { HR.Audio.play('bump'); c.crashCd = 0.3; }
-        c.speed = o.speed * 0.85;
+        // sanfter Stoß: kaum Tempoverlust, und der Hintere rutscht seitlich vorbei
+        c.speed = o.speed * 0.95;
         c.dist -= HR.CAR_LEN - dz;
-        if (!o.remote) o.speed = Math.min(o.maxSpeed, o.speed + 300);
+        c.x += c.x >= o.x ? 0.07 : -0.07;
+        if (!o.remote) o.speed = Math.min(o.maxSpeed, o.speed + 60);
         break;
       }
     }
@@ -148,6 +174,7 @@ HR.Race = class {
     const ahead = tr.segAt(this.mod(c.dist + HR.SEG * 12));
     const curv = Math.max(Math.abs(seg.curve), Math.abs(ahead.curve));
     let target = c.maxSpeed * Math.min(1, c.skill) * (1 - curv * 0.022 / c.handling);
+    target *= this.draft(c, dt);
     if (this.rules) target *= this.rules.speedMul(this, c);
     if (this.humans.length && !c.human && c.pid == null && !this.demo) {
       const lead = Math.max(...this.humans.map(p => p.dist));
@@ -178,7 +205,7 @@ HR.Race = class {
   }
 
   updateEngine(p, inp, dt) {
-    const sp = p.speed / p.maxSpeed;
+    const sp = Math.abs(p.speed) / p.maxSpeed;
     const g = Math.min(4, Math.floor(sp * 5)), frac = sp * 5 - g;
     p.gear = g + 1;
     const target = g === 0 ? 0.1 + 0.9 * frac : 0.35 + 0.65 * frac;

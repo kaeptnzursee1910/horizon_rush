@@ -10,7 +10,7 @@ HR.Audio = {
     if (!AC) return;
     this.ctx = new AC();
     this.master = this.ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.6;
+    this.master.gain.value = this.muted ? 0 : 0.6 * this.vol;
     this.master.connect(this.ctx.destination);
     const r = this.ctx.sampleRate;
     // Rauschen
@@ -27,8 +27,10 @@ HR.Audio = {
 
   setMuted(m) {
     this.muted = m;
-    if (this.master) this.master.gain.value = m ? 0 : 0.6;
+    if (this.master) this.master.gain.value = m ? 0 : 0.6 * this.vol;
   },
+  vol: 1,   // Gesamtlautstärke 0..1
+  setVolume(v) { this.vol = v; this.setMuted(this.muted); },
 
   // Motor: Sägezahn + Oberton + Unterton, Frequenz nach Drehzahl (38–157 Hz wie im Original)
   startEngines(n, vol) {

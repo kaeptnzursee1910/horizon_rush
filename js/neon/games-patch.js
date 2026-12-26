@@ -25,19 +25,21 @@ Object.assign(HR.GAMES["C10"], {
     S.p.forEach((p, i) => {
       if (p.gone) return;
       const x = 800 + (i - (n - 1) / 2) * sp, base = 790, col = G.color(p);
-      const r = Math.min(sp * 0.48, 26 + p.s * 3.4);
+      const hid = S.ph === 'pump' && p.id !== G.me;
+      const r = Math.min(sp * 0.48, 26 + (hid ? 8 : p.s) * 3.4);
       if (p.pop) {
         const k = S.time - p.pt; if (k < 0.6) ST.burst(g, x, base - 120 - r, k / 0.6, col, 16, r * 1.4);
         g.beginPath(); g.moveTo(x, base - 60); g.lineTo(x - 6, base - 80); g.lineTo(x + 4, base - 92); ST.glow(g, col, 2.5);
       } else if (p.s > 0 || S.ph === 'pump') {
-        const by = base - 100 - r, wx = p.w ? Math.sin(wiggle + i) * 6 : 0;
+        const by = base - 100 - r, wx = p.w && !hid ? Math.sin(wiggle + i) * 6 : 0;
         g.beginPath(); g.moveTo(x, base - 60); g.quadraticCurveTo(x + 10, base - 80, x + wx, by + r); ST.thin(g, ST.DIM, 2, 0.9);
         ST.pool(g, x + wx, by, r * 1.8, col, 0.22);
-        g.beginPath(); g.ellipse(x + wx, by, r * 0.92, r, 0, 0, 7); g.fillStyle = ST.BODY; g.fill(); g.fillStyle = ST.rgb(col, 0.22 + Math.min(0.25, p.s * 0.01)); g.fill(); ST.glow(g, col, 3.5);
+        g.beginPath(); g.ellipse(x + wx, by, r * 0.92, r, 0, 0, 7); g.fillStyle = ST.BODY; g.fill(); g.fillStyle = ST.rgb(col, 0.22 + Math.min(0.25, (hid ? 8 : p.s) * 0.01)); g.fill(); ST.glow(g, col, 3.5);
         g.beginPath(); g.ellipse(x + wx, by, r * 0.62, r * 0.68, 0, 0, 7); ST.thin(g, col, 1.5, 0.4);
         g.beginPath(); g.arc(x + wx, by, r * 0.78, 3.6, 4.4); ST.thin(g, '#ffffff', 3, 0.7);
         g.beginPath(); g.moveTo(x + wx - 8, by + r + 8); g.lineTo(x + wx + 8, by + r + 8); g.lineTo(x + wx, by + r - 2); g.closePath(); g.fillStyle = ST.rgb(col, 0.6); g.fill(); ST.glow(g, col, 2);
-        if (p.bk) ST.text(g, '✓ ' + p.last, x, by, Math.max(22, r * 0.5), ST.TEXT);
+        if (hid) ST.text(g, p.bk ? '✓' : '?', x, by, r * 0.8, '#fff');
+        else if (p.bk) ST.text(g, '✓ ' + p.last, x, by, Math.max(22, r * 0.5), ST.TEXT);
       }
       // Pumpe und Token
       const pumping = S.time - p.pt < 0.15 && !p.pop;
@@ -108,6 +110,7 @@ Object.assign(HR.GAMES["B6"], {
         G.fig(g, p, xx, y, 24, { look: [p.f, p.vh > 0 ? -0.6 : 0.4], squash: p.vh > 0 ? -0.08 : 0.04, noShadow: true });
       }
     }
+    this.marks(g, S, G);
     // Gefahrenzone unten
     const gz = g.createLinearGradient(0, 920, 0, 1000); gz.addColorStop(0, 'rgba(255,51,85,0)'); gz.addColorStop(1, 'rgba(255,51,85,.4)');
     g.fillStyle = gz; g.fillRect(0, 920, 1600, 80);
@@ -386,7 +389,9 @@ Object.assign(HR.GAMES["C2"], {
       const ex = cx + Math.cos(l.a) * RA, ey = cy + Math.sin(l.a) * RA;
       g.lineCap = 'round';
       ST.line(g, cx, cy, ex, ey);
-      if (ST.fx) { g.strokeStyle = 'rgba(255,51,85,.22)'; g.lineWidth = 40; g.stroke(); }
+      { const nx = -Math.sin(l.a), ny = Math.cos(l.a), w0 = this.halfW(this.CORE), w1 = this.halfW(RA);
+        g.fillStyle = 'rgba(255,51,85,.22)'; g.beginPath(); g.moveTo(cx + nx * w0, cy + ny * w0); g.lineTo(ex + nx * w1, ey + ny * w1); g.lineTo(ex - nx * w1, ey - ny * w1); g.lineTo(cx - nx * w0, cy - ny * w0); g.closePath(); g.fill(); }
+      ST.line(g, cx, cy, ex, ey);
       g.strokeStyle = ST.RED; g.lineWidth = 14; g.stroke();
       g.strokeStyle = '#ffd6de'; g.lineWidth = 5; g.stroke();
       g.lineCap = 'butt';
@@ -459,7 +464,8 @@ Object.assign(HR.GAMES["C6"], {
       if (lit) { g.fillStyle = '#ffffff'; g.fill(); } else ST.thin(g, c, 3, dim ? 0.35 : 0.7);
       if (me && !me.al && me.ft === i) ST.text(g, '✕', x, y, 90, ST.RED);
     }
-    for (const p of S.p.filter(p => !p.gone).sort((a, b) => a.y - b.y)) {
+    const hide = S.ph === 'go' && me && me.al;
+    for (const p of S.p.filter(p => !p.gone && (!hide || p === me)).sort((a, b) => a.y - b.y)) {
       if (!p.al) { if (p.fl < 1) G.fig(g, p, p.x, p.y - 12 + p.fl * 60, 26 * (1 - p.fl * 0.6), { dead: true, alpha: 1 - p.fl, noMark: true, noShadow: true }); continue; }
       G.fig(g, p, p.x, p.y - 14, 26, { look: [p.lx, p.ly] });
       if (p.ok) ST.text(g, '✓', p.x + 28, p.y - 46, 30, ST.LIME);
@@ -553,7 +559,7 @@ Object.assign(HR.GAMES["B4"], {
 // ---------- pong.js ----------
 Object.assign(HR.GAMES["B9"], {
   "draw": function (g, S, G) {
-    const ST = HR.ST, { sides, ap } = this.geo();
+    const ST = HR.ST, { sides, ap } = this.geo(S.N);
     const me = S.p.find(p => p.id === G.me) || S.p[0];
     const rot = Math.PI / 2 - sides[me.k].phi;
     G.world(g);
@@ -567,7 +573,7 @@ Object.assign(HR.GAMES["B9"], {
     g.beginPath(); g.arc(0, 0, 90, 0, 7); ST.thin(g, ST.CYAN, 2, 0.45);
     g.beginPath(); for (let k = 0; k < 32; k++) { const a = k * Math.PI / 16, r2 = k % 4 ? 98 : 110; g.moveTo(Math.cos(a) * 90, Math.sin(a) * 90); g.lineTo(Math.cos(a) * r2, Math.sin(a) * r2); } ST.thin(g, ST.CYAN, 2, 0.45);
     const P = (s, u, off) => [s.A[0] + s.dir[0] * u * s.L - s.n[0] * off, s.A[1] + s.dir[1] * u * s.L - s.n[1] * off];
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < sides.length; k++) {
       const s = sides[k], o = S.p.find(p => p.k === k && !p.gone), alive = o && o.al;
       const c = alive ? G.color(o) : [130, 124, 170];
       // Torzone schraffiert
@@ -830,7 +836,7 @@ Object.assign(HR.GAMES["C8"], {
     for (const m of S.m) items.push([m.y, () => {
       if (m.d > 0) {
         g.beginPath(); g.ellipse(m.x, m.y + 6, 44, 18, 0, 0, 7); g.fillStyle = '#05040b'; g.fill(); ST.thin(g, ST.ORANGE, 2, 0.6);
-        if (m.r === 8) { ST.pool(g, m.x, m.y, 70, ST.YELLOW, 0.35); ST.rrect(g, m.x - 22, m.y - 16, 44, 28, 6); g.fillStyle = ST.BODY; g.fill(); ST.glow(g, ST.ORANGE, 2.5); ST.line(g, m.x - 22, m.y - 5, m.x + 22, m.y - 5); ST.glow(g, ST.YELLOW, 2.5); }
+        if (m.r === 6) { ST.pool(g, m.x, m.y, 70, ST.YELLOW, 0.35); ST.rrect(g, m.x - 22, m.y - 16, 44, 28, 6); g.fillStyle = ST.BODY; g.fill(); ST.glow(g, ST.ORANGE, 2.5); ST.line(g, m.x - 22, m.y - 5, m.x + 22, m.y - 5); ST.glow(g, ST.YELLOW, 2.5); }
         return;
       }
       ST.shadow(g, m.x, m.y + 14, 54, 10, 0.4);

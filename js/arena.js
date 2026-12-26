@@ -11,19 +11,22 @@ HR.ArenaGame = class {
     this.W = def.W || 1600; this.H = def.H || 1000;
     this.S = def.init(ctx.players.map(p => ({ id: p.id, name: p.name, c: p.color })), U.rng(ctx.seed), this);
     this.S.time = 0;
-    this.names = {}; for (const p of ctx.players) this.names[p.id] = p.name;
+    this.names = {}; this.looks = {}; for (const p of ctx.players) { this.names[p.id] = p.name; this.looks[p.id] = p; }
     this.phase = 'count'; this.count = 3.5; this.goT = 0; this.acc = 0; this.snapT = 0; this.sendT = 0; this.endT = 0;
     this.inputs = {}; this.edges = {}; this.prevIn = {}; this.myPrev = 0; this.lastSent = -1; this.pendEdge = 0;
     this.snaps = []; this.fx = []; this.fxSeq = 0; this.fxSeen = 0; this.ended = false;
     this.lerpKeys = new Set(['x', 'y', 'a', 't', 'u', 'h', 'z', 'R', 'cb'].concat(def.lerpKeys || []));
     this.view = { sc: 1, ox: 0, oy: 0 };
     this.ai = ctx.players.filter(p => p.ai).map(p => p.id);   // Computer-Spieler
+    // Geister: wer ausgeschieden ist, tippt auf den Sieger und wirft in manchen Spielen Hindernisse
+    this.tips = {}; this.ghostCd = {}; this.outAt = {}; this.watchOf = {}; this.ghostNext = 0; this.ghostPad = false;
     this.bots = {};
     for (const p of ctx.players) if (p.ai) this.bots[p.id] = HR.ArenaGame.botMind(p, ctx.seed);
   }
 
   start() {
     HR.Party.arena = this;
+    HR.Replay.begin(this);
     HR.Input.actKeys = true;
     HR.Audio.stopEngines();
     this.layout();
@@ -32,9 +35,30 @@ HR.ArenaGame = class {
     if (this.def.start) this.def.start(this.S, this);
   }
 
-  layout() { HR.Input.layoutPad(this.def.btns || [], Game.W, Game.H); }
+  layout() { HR.Input.layoutPad(this.ghostPad ? HR.Ghost.buttons(this.def) : this.def.btns || [], Game.W, Game.H); }
+
+  // darf dieser Spieler als Geist mitmischen? (nicht in Spielen mit mehreren Durchgängen, dort ist er gleich wieder dabei)
+  ghostable(p) { const d = this.def; return !!p && !p.gone && !this.show && !!d.isOut && !d.ROUNDS && d.isOut(this.S, p); }
+
+  // beim Gastgeber: Tastendrücke der Ausgeschiedenen auswerten
+  ghosts(inp) {
+    const S = this.S, d = this.def;
+    for (const p of S.p) {
+      if (this.ai.includes(p.id) || !this.ghostable(p)) continue;
+      if (this.outAt[p.id] == null) this.outAt[p.id] = S.time;
+      if (S.time - this.outAt[p.id] < 1.2) continue;   // wer im Moment des Ausscheidens noch drückt, tippt nicht aus Versehen
+      const alive = S.p.filter(q => !q.gone && !d.isOut(S, q)), want = p.id === this.me ? this.watchId : this.watchOf[p.id];
+      const target = alive.find(q => q.id === want) || alive[0];
+      if (!target) continue;
+      if (inp[p.id].pa && this.tips[p.id] == null && alive.length >= 2) { this.tips[p.id] = target.id; this.sfx('select', p.id); }
+      if (inp[p.id].pb && d.ghost && !(this.ghostCd[p.id] > S.time) && S.time >= this.ghostNext && d.ghost(S, target) !== false) {
+        this.ghostCd[p.id] = S.time + HR.Ghost.COOL; this.ghostNext = S.time + HR.Ghost.GAP; this.sfx('beep', p.id); this.sfx('blip', target.id);
+      }
+    }
+  }
 
   stop() {
+    HR.Replay.finish(this);
     if (HR.Party.arena === this) HR.Party.arena = null;
     window.removeEventListener('resize', this._rl);
     HR.Input.buttons = [];
@@ -43,6 +67,13 @@ HR.ArenaGame = class {
   name(id) { return this.names[id] || '?'; }
   color(p) { return HR.PARTY_COLORS[p.c || 0]; }
   rgb(p, a) { const c = this.color(p); return a == null ? U.rgb(c) : `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
+
+  // Verzögerung eines Gasts in Sekunden (Hin- und Rückweg plus Glättung), damit Reaktionsspiele fair bleiben
+  lag(id) {
+    if (!this.host || this.show || id === this.me || this.ai.includes(id)) return 0;
+    const ms = HR.NetLog && HR.NetLog.pingOf(id);
+    return ms == null ? 0 : Math.min(0.4, ms / 1000 + 0.055);
+  }
 
   // Geräusche: der Gastgeber spielt sie und schickt sie mit dem nächsten Spielstand an alle
   sfx(name, onlyFor) {
@@ -74,13 +105,15 @@ HR.ArenaGame = class {
   frame(dt) {
     const bits = this.readInput();
     const edge = bits & ~this.myPrev; this.myPrev = bits;
+    const ghost = this.phase === 'play' && this.ghostable(this.S.p.find(p => p.id === this.me));
+    if (ghost !== this.ghostPad) { this.ghostPad = ghost; this.layout(); }
     if (edge & 3 && this.watching()) this.cycleWatch(edge & 1 ? -1 : 1);
     if (this.host) { this.inputs[this.me] = bits; this.edges[this.me] = (this.edges[this.me] | 0) | edge; }
     else {
       this.pendEdge |= edge;
       this.sendT -= dt;
       if (bits !== this.lastSent || this.pendEdge || this.sendT <= 0) {
-        HR.Net.send({ t: 'in', k: bits, e: this.pendEdge });
+        HR.Net.send({ t: 'in', k: bits, e: this.pendEdge, w: this.watchId });
         this.lastSent = bits; this.pendEdge = 0; this.sendT = 0.25;
       }
     }
@@ -101,11 +134,13 @@ HR.ArenaGame = class {
       this.snapT -= dt;
       if (this.snapT <= 0) {
         this.snapT = 0.05;
-        HR.Net.broadcast({ t: 'as', s: this.def.pack(this.S, this), ph: this.phase, c: +this.count.toFixed(2), fx: this.fx.filter(f => this.S.time - f[3] < 1.5).map(f => [f[0], f[1], f[2]]) });
+        const cd = {}; for (const id in this.ghostCd) cd[id] = Math.ceil(Math.max(0, this.ghostCd[id] - this.S.time));
+        HR.Net.broadcast({ t: 'as', gh: { t: this.tips, c: cd }, s: this.def.pack(this.S, this), ph: this.phase, c: +this.count.toFixed(2), fx: this.fx.filter(f => this.S.time - f[3] < 1.5).map(f => [f[0], f[1], f[2]]) });
       }
     } else this.interp();
     if (this.goT > 0) this.goT -= dt;
     if (this.def.local) this.def.local(this.S, dt, this);
+    HR.Replay.record(this, dt);
   }
 
   step(dt) {
@@ -130,6 +165,7 @@ HR.ArenaGame = class {
       this.prevIn[p.id] = k; this.edges[p.id] = 0;
     }
     S.time += dt;
+    this.ghosts(inp);
     this.def.step(S, inp, dt, this);
     if (this.def.over(S, this) || (this.def.duration && S.time >= this.def.duration)) {
       this.phase = 'end'; this.endT = 0;
@@ -139,9 +175,10 @@ HR.ArenaGame = class {
 
   msg(m, from) {
     if (this.host) {
-      if (m.t === 'in') { this.inputs[from] = m.k | 0; this.edges[from] = (this.edges[from] | 0) | (m.e | 0); }
+      if (m.t === 'in') { this.inputs[from] = m.k | 0; this.edges[from] = (this.edges[from] | 0) | (m.e | 0); this.watchOf[from] = m.w; }
     } else if (m.t === 'as') {
       const now = performance.now();
+      if (m.gh) { this.tips = m.gh.t; this.cdLeft = m.gh.c; }
       this.snaps.push({ t: now, s: m.s });
       if (this.snaps.length > 4) this.snaps.shift();
       if (this.phase === 'count' && m.ph === 'count') {
@@ -152,7 +189,7 @@ HR.ArenaGame = class {
       this.phase = m.ph; this.count = m.c;
       for (const f of m.fx || []) {
         if (f[0] <= this.fxSeen) continue;
-        this.fxSeen = f[0];
+        this.fxSeen = f[0]; (this.heard || (this.heard = [])).push(f[1]);
         if (f[2] === -1 || f[2] === this.me) HR.Audio.play(f[1]);
       }
     }
@@ -214,15 +251,55 @@ HR.ArenaGame = class {
     if (p) { p.gone = 1; if (this.def.kill) this.def.kill(this.S, p, this); }
   }
 
+  // Verbindung eines Mitspielers weg: ein Computer spielt seine Figur weiter (nur beim Gastgeber)
+  takeover(id, pl) {
+    if (!this.host || this.bots[id]) return;
+    this.ai.push(id);
+    this.bots[id] = HR.ArenaGame.botMind({ id, skill: pl && pl.skill }, this.ctx.seed);
+    this.inputs[id] = 0;
+  }
+
   // ---------- Zeichnen ----------
+  // Spielerliste als schmale Kärtchen oben links, bis zur Pause-Taste. Über dem Spielfeld wird dafür Platz gelassen.
+  chipLayout(W, H) {
+    const sc = U.clamp(Math.min(W / 1000, H / 640), 0.62, 1.3), rows = this.S.p.filter(p => !p.gone);
+    const fs = Math.round(13 * sc), lh = fs * 1.75, area = W / 2 - 36;
+    const cols = U.clamp(Math.floor(area / (104 * sc)), 2, 4), cw = Math.min(170 * sc, area / cols);
+    return { sc, rows, fs, lh, cols, cw, bottom: 8 + Math.ceil(rows.length / cols) * lh };
+  }
+
+  chips(g, W, H, draw) {
+    const L = this.chipLayout(W, H), S = this.S;
+    L.rows.forEach((p, i) => {
+      const out = this.def.isOut ? this.def.isOut(S, p) : false, lk = this.looks[p.id] || {};
+      const name = (lk.team != null ? HR.Extras.TEAMS[lk.team] + ' · ' : '') + this.name(p.id);
+      g.save(); g.globalAlpha = out ? 0.45 : 1;
+      draw({ x: 8 + (i % L.cols) * L.cw, y: 8 + Math.floor(i / L.cols) * L.lh, w: L.cw - 4, h: L.lh - 4, fs: L.fs },
+        { p, out, name: (HR.Extras.emoteOf(p.id) || '') + name, st: String(this.def.status ? this.def.status(S, p, this) : ''), mine: p.id === this.me });
+      g.restore();
+    });
+  }
+
+  // Text kürzen, bis er in die Breite passt
+  fit(g, txt, w) {
+    if (g.measureText(txt).width <= w) return txt;
+    let t = txt;
+    while (t.length > 1 && g.measureText(t + '…').width > w) t = t.slice(0, -1);
+    return t + '…';
+  }
+
+  // Maßstab und Lage des Spielfelds: oben bleibt die Spielerliste, unten die Touch-Tasten frei
+  place(W, H) {
+    const band = HR.Input.touchMode && !this.show ? Math.min(H * 0.24, 150 * U.clamp(Math.min(W / 900, H / 560), 0.6, 1.15)) : 0;
+    const top = this.show ? 0 : this.chipLayout(W, H).bottom + 2, avH = H - band;
+    const sc = Math.min(W / this.W, (avH - top) / this.H);
+    this.view = { sc, ox: (W - this.W * sc) / 2, oy: Math.max(top, (avH - this.H * sc) / 2), W, H };
+  }
+
   render(g, W, H, dpr) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     HR.ST.backdrop(g, W, H, this.def.bgTop, this.def.bgBot);
-    // mit Touch-Tasten bleibt unten ein Streifen für die Tasten frei
-    const band = HR.Input.touchMode && !this.show ? Math.min(H * 0.24, 150 * U.clamp(Math.min(W / 900, H / 560), 0.6, 1.15)) : 0;
-    const avH = H - band;
-    const sc = Math.min(W / this.W, avH / this.H);
-    this.view = { sc, ox: (W - this.W * sc) / 2, oy: (avH - this.H * sc) / 2, W, H };
+    this.place(W, H);
     g.save();
     this.def.draw(g, this.S, this, W, H);
     g.restore();
@@ -248,7 +325,12 @@ HR.ArenaGame = class {
   // Party-Figur eines Spielers mit "DU"-Pfeil
   fig(g, p, x, y, r, o) {
     o = Object.assign({ t: this.S.time }, o || {});
+    const lk = this.looks[p.id] || {};
+    if (lk.team != null && !o.dead) HR.Extras.ring(g, lk.team, x, y, r);
     HR.ST.char(g, x, y, r, this.color(p), o);
+    if (!o.dead && !o.noMark) HR.Extras.wear(g, x, y, r, o.hat ? 0 : lk.hat | 0, lk.glasses | 0);
+    const em = !this.show && HR.Extras.emoteOf(p.id);
+    if (em) HR.Extras.bubble(g, em, x + r * 1.3, y - r * 1.9, Math.max(16, r * 0.8));
     if (p.id === this.me && !o.dead && !o.noMark) HR.ST.you(g, x, y - r * (o.hat ? 1.9 : 1.25), this.S.time, r > 22 ? 'DU' : '');
   }
 
@@ -257,23 +339,18 @@ HR.ArenaGame = class {
   hud(g, W, H) {
     const R = HR.Render, S = this.S, sc = U.clamp(Math.min(W / 1000, H / 640), 0.62, 1.3);
     const Y = 'rgb(255,210,40)';
-    // Spielerliste oben links
-    const rows = S.p.filter(p => !p.gone);
-    const fs = Math.round(13 * sc), lh = fs * 1.45, w = 190 * sc;
-    g.fillStyle = 'rgba(15,20,45,.82)'; g.beginPath(); g.roundRect(6, 6, w + 8, rows.length * lh + 10, 6 * sc); g.fill();
-    g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 2; g.stroke();
-    rows.forEach((p, i) => {
-      const y = 10 + i * lh, st = this.def.status ? this.def.status(S, p, this) : '';
-      const out = this.def.isOut ? this.def.isOut(S, p) : false;
-      g.globalAlpha = out ? 0.45 : 1;
-      g.fillStyle = this.rgb(p); g.beginPath(); g.arc(12 + fs * 0.4, y + lh * 0.2 + fs * 0.4, fs * 0.45, 0, 7); g.fill();
-      g.font = `${p.id === this.me ? 'bold ' : ''}${fs}px ${HR.FONT}`; g.textAlign = 'left'; g.textBaseline = 'top';
-      g.fillStyle = p.id === this.me ? Y : '#fff';
-      let nm = this.name(p.id); if (nm.length > 12) nm = nm.slice(0, 11) + '…';
-      g.fillText(nm, 12 + fs * 1.2, y + lh * 0.12);
-      g.textAlign = 'right'; g.fillStyle = out ? 'rgb(255,120,110)' : '#fff';
-      g.fillText(out ? 'raus' : st, w, y + lh * 0.12);
-      g.globalAlpha = 1;
+    this.chips(g, W, H, (chip, d) => {
+      const { x, y, w, h, fs } = chip, cy = y + h / 2;
+      g.fillStyle = 'rgba(15,20,45,.82)'; g.beginPath(); g.roundRect(x, y, w, h, 6 * sc); g.fill();
+      g.strokeStyle = d.mine ? Y : 'rgba(255,255,255,.22)'; g.lineWidth = d.mine ? 2 : 1; g.stroke();
+      g.fillStyle = this.rgb(d.p); g.beginPath(); g.arc(x + fs * 0.75, cy, fs * 0.45, 0, 7); g.fill();
+      if (HR.Extras.patterns()) HR.Extras.drawSymbol(g, this.color(d.p), x + fs * 0.75, cy, fs * 0.8);
+      g.font = `bold ${fs}px ${HR.FONT}`; g.textBaseline = 'middle'; g.textAlign = 'right';
+      g.fillStyle = d.out ? 'rgb(255,120,110)' : '#fff';
+      const val = d.out ? 'raus' : d.st, vw = g.measureText(val).width;
+      g.fillText(val, x + w - 5, cy + 1);
+      g.font = `${d.mine ? 'bold ' : ''}${fs}px ${HR.FONT}`; g.textAlign = 'left'; g.fillStyle = d.mine ? Y : '#fff';
+      g.fillText(this.fit(g, d.name, w - fs * 1.5 - vw - 11), x + fs * 1.45, cy + 1);
     });
     // Titel und Zeit oben rechts
     const T = HR.ST.text;
@@ -292,8 +369,24 @@ HR.ArenaGame = class {
       T(g, 'AUSGESCHIEDEN', W / 2, H * 0.12 + 20 * sc, 30 * sc, 'rgb(255,110,100)');
       const w = this.watching();
       T(g, w ? 'Du schaust ' + this.name(w.id) + ' zu  ·  ◀ ▶ wechseln' : 'Du schaust den anderen zu', W / 2, H * 0.12 + 52 * sc, 17 * sc, '#fff');
+      if (w && this.ghostable(S.p.find(p => p.id === this.me))) {
+        const tip = this.tips[this.me], left = this.host ? Math.ceil(Math.max(0, (this.ghostCd[this.me] || 0) - S.time)) : (this.cdLeft || {})[this.me] || 0;
+        HR.Ghost.hud(g, W / 2, H * 0.12 + 78 * sc, sc, tip == null ? null : this.name(tip), this.def.ghost ? this.def.ghostName : null, left);
+      }
     }
   }
+};
+
+// ---------- Geister: Mitspielen nach dem Ausscheiden ----------
+HR.Ghost = {
+  COOL: 7,   // Sekunden zwischen zwei Würfen eines Geists
+  GAP: 2.5,  // Sekunden zwischen zwei Würfen überhaupt, damit viele Geister niemanden zuschütten
+  buttons: def => [['act', 'TIPP']].concat(def.ghost ? [['act2', 'WURF']] : []),
+  hud(g, x, y, sc, tip, thing, left) {
+    const T = HR.ST.text, touch = HR.Input.touchMode;
+    T(g, tip ? 'Dein Tipp: ' + tip + ' (+1 Punkt, wenn richtig)' : (touch ? 'TIPP' : 'Leertaste') + ': auf den Sieger tippen (+1 Punkt)', x, y, 17 * sc, 'rgb(255,210,40)');
+    if (thing) T(g, left ? 'Nächster Wurf in ' + left + ' s' : (touch ? 'WURF' : 'Shift') + ': ' + thing, x, y + 24 * sc, 17 * sc, left ? 'rgba(255,255,255,.6)' : '#fff');
+  },
 };
 
 // ---------- Computer-Spieler wie Menschen ----------
